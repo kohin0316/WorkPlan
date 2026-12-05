@@ -91,9 +91,7 @@ async function getDayTasksWithDaily(dateStr) {
   const dailyForThisDay = ownTasks.filter(t => {
     if (t.planType !== 'Daily') return false;
     const taskFromDate = (t.from || '').slice(0, 10);
-    // 已完成：在 from ~ dtFinish 区间内显示
     if (t.done && t.dtFinish) return taskFromDate <= dateStr && dateStr <= t.dtFinish;
-    // 未完成：只要有 from 且 from <= dateStr 就显示（不管 dtFinish 有没有值）
     return taskFromDate <= dateStr;
   });
 
@@ -157,7 +155,6 @@ async function renderCalendar() {
 
   function cellContent(d, cellYear, cellMonth, dayData, dateStr, tasksForDay) {
     const scheds = dayData?.schedules || [];
-    // ★ 任务统计
     const totalTasks = tasksForDay ? tasksForDay.length : 0;
     const doneTasks = tasksForDay ? tasksForDay.filter(t => t.done).length : 0;
     let taskStatHtml = '';
@@ -169,13 +166,11 @@ async function renderCalendar() {
       }
     }
     let html = `<span class="cell-day">${d}日</span>`;
-    // 日程在前
     if (scheds.length > 0) {
       const showScheds = scheds.slice(0, 2);
       const extra = scheds.length > 2 ? `<span class="cal-more">+${scheds.length - 2}</span>` : '';
       html += `<div class="cal-sched-wrap">${showScheds.map(s => `<div class="cal-sched-item">${s.from || ''} ${s.text || ''}</div>`).join('')}${extra}</div>`;
     }
-    // ★ 任务统计在日程下方
     html += taskStatHtml;
     return html;
   }
@@ -195,9 +190,7 @@ async function renderCalendar() {
     const hasData = hasSched || activeTasks.length > 0;
     
     let cellClass = '';
-    if (hasData) {
-      cellClass = hasNonDaily ? 'has-data non-daily' : 'has-data';
-    }
+    if (hasData) cellClass = hasNonDaily ? 'has-data non-daily' : 'has-data';
     cellClass += ds===todayStr?' today' : '';
     cellClass += selectedDateStr===ds?' selected-day' : '';
     
@@ -227,7 +220,6 @@ async function renderSidePanelsForDate(dateStr, cachedMonthData) {
   const monthData = cachedMonthData || await loadMonth(monthKey);
   const dayData = monthData[dateStr] || {};
 
-  // 月计划
   const monthPlans = await loadMonthPlan(year, month);
   let mph = `<div class="panel-title-row"><span class="panel-title">月计划</span><span class="panel-add-btn" onclick="openCalendarScheduleModal('month')">+</span></div>`;
   if (monthPlans.length === 0) mph += `<div style="color:#bbb;font-size:12px;">（暂无月计划）</div>`;
@@ -244,7 +236,6 @@ async function renderSidePanelsForDate(dateStr, cachedMonthData) {
   }
   document.getElementById('side-month-plan').innerHTML = mph;
 
-  // 周计划
   const weekPlans = await loadWeekPlan(year, month);
   let wph = `<div class="panel-title-row"><span class="panel-title">周计划</span></div>`;
   if (weekPlans.length === 0) wph += `<div style="color:#bbb;font-size:12px;">（暂无周计划）</div>`;
@@ -260,7 +251,6 @@ async function renderSidePanelsForDate(dateStr, cachedMonthData) {
   }
   document.getElementById('side-week-plan').innerHTML = wph;
 
-  // 日程
   let schHtml = `<div class="panel-title-row"><span class="panel-title">${dateStr} 日程</span><span class="panel-add-btn" onclick="openCalendarScheduleModal('schedule')">+</span></div>`;
   schHtml += `<div class="schedule-timeline-wrap"><div class="schedule-labels">`;
   for(let h=9;h<20;h++) schHtml+=`<div class="schedule-label-col">${String(h).padStart(2,'0')}</div>`;
@@ -268,7 +258,6 @@ async function renderSidePanelsForDate(dateStr, cachedMonthData) {
   for(let h=9;h<20;h++) schHtml+=`<div class="schedule-hour-slot"></div>`;
 
   const timelineStart = 9, timelineEnd = 20, totalHours = timelineEnd - timelineStart;
-
   (dayData.schedules||[]).forEach((s,i)=> {
     const startStr = (s.from || '').includes('T') ? (s.from || '').split('T')[1] : (s.from || '');
     const endStr = (s.to || '').includes('T') ? (s.to || '').split('T')[1] : (s.to || '');
@@ -285,7 +274,6 @@ async function renderSidePanelsForDate(dateStr, cachedMonthData) {
   schHtml += `</div></div>`;
   document.getElementById('side-schedule').innerHTML = schHtml;
 
-  // 当天任务
   const dayTasksWithDaily = await getDayTasksWithDaily(dateStr);
   let tHtml = `<div class="panel-title-row"><span class="panel-title">${dateStr} 当天任务</span><span class="panel-add-btn" onclick="openAddDailyTask('${dateStr}')">+</span></div>`;
   if (dayTasksWithDaily.length === 0) tHtml += `<div style="color:#bbb;font-size:12px;">（暂无任务）</div>`;
@@ -298,7 +286,6 @@ async function renderSidePanelsForDate(dateStr, cachedMonthData) {
       const targetDs = t._sourceDateStr || dateStr;
       const safeText = encodeURIComponent(t.text || '');
       const isDaily = t.planType === 'Daily';
-      // ★ Daily：可编辑+可删除；非Daily：只能切换完成/未完成
       if (isDaily) {
         tHtml += `<div class="task-item-card ${t.done?'task-done':''}" onclick="editTaskItem('${targetDs}', '${safeText}', '${t.from||''}', '${t.planType||''}')" style="cursor:pointer;">
           <span class="task-check" onclick="event.stopPropagation();toggleTaskFromCalendar('${dateStr}',${i})">${t.done?'✓':'○'}</span>
@@ -415,7 +402,6 @@ async function confirmScheduleModal() {
   closeScheduleModal();
 
   try {
-    // ★ 编辑模式
     if (editIndex !== null || editKey) {
       if (type === 'schedule' && targetDateStr && editIndex !== null) {
         const idx = Number(editIndex);
@@ -452,9 +438,7 @@ async function confirmScheduleModal() {
           await saveMonth(mk, md);
         }
       }
-    }
-    // ★ 新建模式
-    else {
+    } else {
       if (type === 'schedule' && targetDateStr) {
         const mk = targetDateStr.slice(0,7), md = await loadMonth(mk);
         if (!md[targetDateStr]) md[targetDateStr]={tasks:[]};
@@ -560,10 +544,10 @@ async function toggleTaskFromCalendar(dateStr, index) {
     const task = md[targetDs].tasks[idx];
     if (task.planType === 'Daily') {
       if (!task.done) { task.done = true; task.dtFinish = dateStr; }
-      else { task.done = false; task.dtFinish = null; }  // ★ 取消完成，清除 dtFinish
+      else { task.done = false; task.dtFinish = null; }
     } else {
       task.done = !task.done;
-      if (!task.done) task.dtFinish = null;  // ★ 非Daily取消完成也清除
+      if (!task.done) task.dtFinish = null;
     }
     await saveMonth(mk, md);
   }
@@ -597,3 +581,122 @@ async function renderSidePanelsPlaceholder() {
 
 function changeMonth(offset) { current.setMonth(current.getMonth()+offset); renderCalendar(); }
 function closeScheduleModal() { document.getElementById('schedule-modal').style.display='none'; }
+
+// ========== 搜索功能（独立页面版） ==========
+
+// ★ 从日历顶部输入框触发
+async function doSearchFromCalendar() {
+  const keyword = document.getElementById('calendar-search-input').value.trim();
+  if (!keyword) return;
+  document.getElementById('calendar-search-input-inpage').value = keyword;
+  document.getElementById('calendar-search-page').style.display = 'flex';
+  await doSearch(keyword);
+}
+
+// 内页搜索按钮
+async function doSearchFromInpage() {
+  const keyword = document.getElementById('calendar-search-input-inpage').value.trim();
+  if (!keyword) return;
+  await doSearch(keyword);
+}
+
+// 清空内页输入
+function clearSearchInput() {
+  document.getElementById('calendar-search-input-inpage').value = '';
+  document.getElementById('calendar-search-results').innerHTML = '';
+}
+
+// 关闭搜索页
+function closeSearchPage() {
+  document.getElementById('calendar-search-page').style.display = 'none';
+  document.getElementById('calendar-search-input').value = '';
+  document.getElementById('calendar-search-input-inpage').value = '';
+  document.getElementById('calendar-search-results').innerHTML = '';
+}
+
+// 核心搜索逻辑
+async function doSearch(keyword) {
+  if (!keyword) return;
+  keyword = keyword.toLowerCase();
+  const results = [];
+  const now = new Date();
+
+  for (let y = now.getFullYear() - 1; y <= now.getFullYear() + 1; y++) {
+    for (let m = 1; m <= 12; m++) {
+      const mk = `${y}-${String(m).padStart(2, '0')}`;
+      const md = await loadMonth(mk);
+      if (!md) continue;
+      Object.keys(md).forEach(dateStr => {
+        const day = md[dateStr];
+        if (!day) return;
+        (day.tasks || []).forEach(t => {
+          if ((t.text || '').toLowerCase().includes(keyword)) {
+            results.push({
+              dateStr,
+              text: t.text || '',
+              planType: t.planType || '',
+              from: t.from || '',
+              to: t.to || '',
+              dtFinish: t.dtFinish || '',
+              done: t.done || false,
+            });
+          }
+        });
+        (day.schedules || []).forEach(s => {
+          if ((s.text || '').toLowerCase().includes(keyword)) {
+            results.push({
+              dateStr,
+              text: s.text || '',
+              planType: 'schedule',
+              from: dateStr + 'T' + (s.from || ''),
+              to: dateStr + 'T' + (s.to || ''),
+              dtFinish: '',
+              done: false,
+            });
+          }
+        });
+      });
+    }
+  }
+
+  const container = document.getElementById('calendar-search-results');
+  if (results.length === 0) {
+    container.innerHTML = `<div class="search-result-empty">没有找到 "${keyword}" 相关的内容</div>`;
+  } else {
+    container.innerHTML = results.map(r => {
+      const typeLabel = r.planType === 'Daily' ? '当天任务' : r.planType === 'schedule' ? '日程' : '计划';
+      const typeClass = r.planType === 'Daily' ? 'sr-type-daily' : r.planType === 'schedule' ? 'sr-type-schedule' : 'sr-type-plan';
+      const isSchedule = r.planType === 'schedule';
+      const isDaily = r.planType === 'Daily';
+
+      let metaHtml = '';
+      if (isSchedule) {
+        // 日程：只显示开始日期、结束日期
+        metaHtml = `
+          <span class="sr-from">开始：${r.from ? formatDisplayTime(r.from).slice(0, 16) : '-'}</span>
+          <span class="sr-to">结束：${r.to ? formatDisplayTime(r.to).slice(0, 16) : '-'}</span>`;
+      } else if (isDaily) {
+        // Daily：显示日期（dateStr）+ 实际结束日期
+        metaHtml = `
+          <span class="sr-date">日期：${r.dateStr}</span>
+          <span class="sr-dtFinish">实际结束：${r.dtFinish || '-'}</span>`;
+      } else {
+        // 非Daily计划：开始日期 + 结束日期 + 实际结束日期
+        metaHtml = `
+          <span class="sr-from">开始：${r.from ? r.from.slice(0, 10) : '-'}</span>
+          <span class="sr-to">结束：${r.to ? r.to.slice(0, 10) : '-'}</span>
+          <span class="sr-dtFinish">实际结束：${r.dtFinish || '-'}</span>`;
+      }
+
+      return `<div class="search-result-card">
+        <div class="sr-content"><span class="sr-type ${typeClass}">${typeLabel}</span> ${r.text}${r.done ? ' ✓' : ''}</div>
+        <div class="sr-meta">${metaHtml}</div>
+      </div>`;
+    }).join('');
+  }
+}
+
+function formatDisplayTime(datetimeStr) {
+  if (!datetimeStr) return '-';
+  return datetimeStr.replace('T', ' ');
+}

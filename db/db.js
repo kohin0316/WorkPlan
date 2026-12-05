@@ -186,19 +186,6 @@ async function importBackupToCurrent(file) {
   });
 }
 
-// ---- 从自动备份恢复 ----
-async function restoreFromBackup() {
-  const backup = await loadArchive('_latest_backup');
-  if (!backup) { alert('❌ 没有找到自动备份'); return; }
-  if (!confirm(`恢复 ${new Date(backup.lastBackup).toLocaleString()} 的备份？当前数据会被覆盖。`)) return;
-  await clearAllMonths();
-  for (const [monthKey, monthData] of Object.entries(backup.data)) {
-    await saveMonth(monthKey, monthData);
-  }
-  alert('✅ 数据已恢复！');
-  if (typeof renderCalendar === 'function') renderCalendar();
-}
-
 // ---- 清空所有数据 ----
 async function clearAllData() {
   if (!confirm('⚠️ 确定清空所有数据？此操作不可恢复！')) return;

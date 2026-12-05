@@ -1,7 +1,0 @@
-
-/* 历史查询 */
-.history-controls { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
-.history-controls input[type="text"] { padding: 6px; border: 1px solid #ddd; border-radius: 4px; width: 200px; }
-#history-result li { display: block; padding: 8px; background: #fff; border-radius: 4px; margin: 6px 0; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
-#history-result .match-date { font-weight: bold; color: #4a90e2; }
-#history-result .match-text { margin-left: 8px; }

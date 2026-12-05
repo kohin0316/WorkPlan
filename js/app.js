@@ -24,13 +24,7 @@ function showPage(name) {
 
 // ========== 全局事件绑定（供 HTML inline 调用）==========
 window.showPage = showPage;
-window.changeMonth = changeMonth;
-// window.openPlan = openPlan;          // 实际实现在 plan.js 中
-// window.addSchedule = addSchedule;
-// window.removeSchedule = removeSchedule;
-// window.addTask = addTask;
-// window.toggleTask = toggleTask;
-// window.removeTask = removeTask;
+window.changeMonth = changeMonth; 
 window.exportBackup = exportBackup;
 window.handleImport = async function(event) {
   const file = event.target.files[0];
@@ -41,12 +35,8 @@ window.handleImport = async function(event) {
     renderCalendar();
   } catch (err) { alert('❌ 导入失败：文件格式不正确'); }
   event.target.value = '';
-};
-window.restoreFromBackup = restoreFromBackup;
-window.clearAllData = clearAllData;
-window.handleHistoryImport = handleHistoryImport;
-window.searchHistory = searchHistory;
-window.clearHistoryData = clearHistoryData;
+}; 
+window.clearAllData = clearAllData; 
 
 // 启动
 init();
