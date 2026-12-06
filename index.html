@@ -1,112 +1,132 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-  <head>
-  <meta charset="UTF-8">
-  <title>日程安排应用</title>
-  </head>
-  <body>
+<head>
+<meta charset="UTF-8">
+<title>日程安排应用</title>
+</head>
+<body>
 
-  <header>
-    <span class="title">日程安排</span>
-    <span class="actions">
-      <button onclick="showPage('calendar')" class="nav-btn">
-        <img src="image/calendar.png" width="16px" />日历
-      </button>
-      <button onclick="exportBackup()" class="nav-btn">
-        <img src="image/exp.png" width="16px" />导出备份
-      </button>
-      <button onclick="document.getElementById('import-file').click()" class="nav-btn">
-        <img src="image/imp.png" width="16px" />导入备份
-      </button>
-      <button class="danger nav-btn" onclick="clearAllData()">
-        <img src="image/clean.png" width="16px" />清空
-      </button>
-      <input type="file" id="import-file" accept=".json" style="display:none" onchange="handleImport(event)">
-    </span>
-  </header>
+<header>
+  <span class="title">日程安排</span>
+  <span class="actions">
+    <button onclick="showPage('calendar')" class="nav-btn">
+      <img src="image/calendar.png" width="16px" />日历
+    </button>
+    <button onclick="showPage('setting')" class="nav-btn">
+      <img src="image/setting.png" width="16px" />设置
+    </button>
+    <button onclick="exportBackup()" class="nav-btn">
+      <img src="image/exp.png" width="16px" />导出备份
+    </button>
+    <button onclick="document.getElementById('import-file').click()" class="nav-btn">
+      <img src="image/imp.png" width="16px" />导入备份
+    </button>
+    <button class="danger nav-btn" onclick="clearAllData()">
+      <img src="image/clean.png" width="16px" />清空
+    </button>
+    <input type="file" id="import-file" accept=".json" style="display:none" onchange="handleImport(event)">
+  </span>
+</header>
 
-    <!-- 日历页面 -->
-    <div id="page-calendar" class="page">
-      <div class="calendar-header">
-        <div class="calendar-datarange">
-          <button onclick="changeMonth(-1)" class="iconBtn">◀</button>
-          <button onclick="changeMonth(1)" class="iconBtn">▶</button>
-          <h2 id="title"></h2>
-        </div>
-        <div class="calendar-search">
-          <input type="text" id="calendar-search-input" placeholder="搜索日程或任务" onkeydown="if(event.key==='Enter') doSearchFromCalendar()" />
-          <button onclick="doSearchFromCalendar()">
-            <img src="image/search.png" class="iconBtn" width="16px"/>
-          </button>
-        </div>
-      </div>
-      <div class="calendar-body">
-        <div class="calendar-main">
-          <div class="calendar-grid" id="calendar"></div>
-        </div>
-        <div class="calendar-side">
-          <div class="side-top">
-            <div class="side-month-plan" id="side-month-plan"></div>
-            <div class="side-week-plan" id="side-week-plan"></div>
-          </div>
-          <div class="side-bottom">
-            <div class="side-schedule" id="side-schedule"></div>
-            <div class="side-tasks" id="side-tasks"></div>
-          </div>
-        </div>
-      </div>
+<!-- 日历页面 -->
+<div id="page-calendar" class="page">
+  <div class="calendar-header">
+    <div class="calendar-datarange">
+      <button onclick="changeMonth(-1)" class="iconBtn">◀</button>
+      <button onclick="changeMonth(1)" class="iconBtn">▶</button>
+      <h2 id="title"></h2>
+    </div>
+    <div class="calendar-search">
+      <input type="text" id="calendar-search-input" placeholder="搜索日程或任务" onkeydown="if(event.key==='Enter') doSearchFromCalendar()" />
+      <button onclick="doSearchFromCalendar()">
+        <img src="image/search.png" class="iconBtn" width="16px"/>
+      </button>
+    </div>
+  </div>
+  <div class="calendar-body">
+    <div class="calendar-main">
+      <div class="calendar-grid" id="calendar"></div>
+    </div>
+   <!-- 中栏：日程（纵向时间轴） -->
+    <div class="calendar-center">
+      <div id="side-schedule" class="side-schedule"></div>
+    </div>
+    <!-- 右栏：月计划+周计划+日常任务 -->
+    <div class="calendar-right">
+      <div id="side-month-plan" class="side-month-plan"></div>
+      <div id="side-week-plan" class="side-week-plan"></div>
+      <div id="side-tasks" class="side-tasks"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 搜索结果页面（独立页面，默认隐藏） -->
+<div id="calendar-search-page" class="search-page-overlay" style="display:none;">
+  <div class="search-page-header">
+    <span class="search-page-title">搜索结果</span>
+    <button class="search-page-close" onclick="closeSearchPage()">✕</button>
+  </div>
+  <div class="calendar-search-bar">
+    <input type="text" id="calendar-search-input-inpage" placeholder="搜索任务/日程..." onkeydown="if(event.key==='Enter') doSearchFromInpage()" />
+    <button onclick="doSearchFromInpage()">
+      <img src="image/search.png" width="16px" class="iconBtn"  />
+    </button>
+  </div>
+  <div id="calendar-search-results" class="search-page-body"></div>
+</div>
+
+<script>
+  const v = Date.now();
+  ['css/calendar.css','css/search.css','css/setting.css'].forEach(href => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href + '?v=' + v;
+    document.head.appendChild(link);
+  });
+</script>
+<script src="js/db.js"></script>
+<script src="js/calendar.js"></script> 
+<script src="js/app.js"></script>
+<script src="js/setting.js"></script>
+
+<!-- 日程编辑弹窗 -->
+<div id="schedule-modal" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.4); z-index:999; align-items:center; justify-content:center;">
+  <div style="background:#fff; border-radius:8px; padding:16px; width:360px;">
+    <h3 id="schedule-modal-title" style="margin:0 0 12px; font-size:14px;">添加</h3>
+    
+    <!-- 开始/结束 日期时间行 -->
+    <div id="modal-datetime-row" style="margin-bottom:8px;display:flex; align-items:center; gap:6px;"> 
+        <input id="schedule-from" type="datetime-local" style="flex:1; min-width:0; padding:4px; border:1px solid #ddd; font-family:inherit; box-sizing:border-box;">
+        <span style="color:#999; flex-shrink:0;">~</span>
+        <input id="schedule-to" type="datetime-local" style="flex:1; min-width:0; padding:4px; border:1px solid #ddd; font-family:inherit; box-sizing:border-box;">
     </div>
 
-    <!-- 搜索结果页面（独立页面，默认隐藏） -->
-    <div id="calendar-search-page" class="search-page-overlay" style="display:none;">
-      <div class="search-page-header">
-        <span class="search-page-title">搜索结果</span>
-        <button class="search-page-close" onclick="closeSearchPage()">✕</button>
-      </div>
-      <div class="calendar-search-bar">
-        <input type="text" id="calendar-search-input-inpage" placeholder="搜索任务/日程..." onkeydown="if(event.key==='Enter') doSearchFromInpage()" />
-        <button onclick="doSearchFromInpage()">
-          <img src="image/search.png" width="16px" class="iconBtn"  />
-        </button>
-      </div>
-      <div id="calendar-search-results" class="search-page-body"></div>
+    <!-- 内容 -->
+    <div style="margin-bottom:8px;">
+      <label style="font-size:12px; color:#666;">内容</label>
+      <textarea id="schedule-text" placeholder="请输入内容" 
+        style="width:100%; padding:6px 8px; border:1px solid #ddd; margin-top:2px; height:50px; box-sizing:border-box; resize:none; font-family:inherit; font-size:14px; line-height:1.4;"></textarea>
     </div>
 
-  <script>
-    const v = Date.now();
-    ['css/calendar.css','css/search.css'].forEach(href => {
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = href + '?v=' + v;
-      document.head.appendChild(link);
-    });
-  </script>
-  <script src="db/db.js"></script>
-  <script src="js/calendar.js"></script>
-  <script src="js/history.js"></script>
-  <script src="js/app.js"></script>
-
-  <!-- 日程编辑弹窗 -->
-    <div id="schedule-modal" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.4); z-index:999; align-items:center; justify-content:center;">
-      <div style="background:#fff; border-radius:8px; padding:16px; width:320px;">
-        <h3 id="schedule-modal-title" style="margin:0 0 12px; font-size:14px;">添加日程</h3>
-        <div style="margin-bottom:8px;">
-          <label style="font-size:12px; color:#666;">开始时间</label>
-          <input id="schedule-from" type="datetime-local" style="width:100%; padding:4px; border:1px solid #ddd; margin-top:2px;">
-        </div>
-        <div style="margin-bottom:8px;">
-          <label style="font-size:12px; color:#666;">结束时间</label>
-          <input id="schedule-to" type="datetime-local" style="width:100%; padding:4px; border:1px solid #ddd; margin-top:2px;">
-        </div>
-        <div style="margin-bottom:12px;">
-          <label style="font-size:12px; color:#666;">内容</label>
-          <input id="schedule-text" type="text" placeholder="请输入日程内容" style="width:100%; padding:4px; border:1px solid #ddd; margin-top:2px;">
-        </div>
-        <div style="text-align:right; gap:8px; display:flex; justify-content:flex-end;">
-          <button onclick="closeScheduleModal()" style="padding:4px 12px; border:1px solid #ddd; background:#fff; cursor:pointer;">取消</button>
-          <button onclick="confirmScheduleModal()" style="padding:4px 12px; border:none; background:#1890ff; color:#fff;  cursor:pointer;">确定</button>
-        </div>
-      </div>
+    <!-- 所属项目 -->
+    <div style="margin-bottom:8px;">
+      <label style="font-size:12px; color:#666;">所属项目</label>
+      <select id="schedule-project" style="width:100%; padding:4px; border:1px solid #ddd; margin-top:2px; box-sizing:border-box; font-family:inherit;">
+        <option value="">无</option>
+      </select>
     </div>
-  </body>
+
+    <!-- 完成时长（仅 daily 显示） -->
+    <div style="margin-bottom:8px; display:none;" id="modal-duration-row">
+      <label style="font-size:12px; color:#666;">完成时长</label>
+      <input id="schedule-duration" type="number" step="0.1" min="0" placeholder="如 1.5" style="width:100%; padding:4px; border:1px solid #ddd; margin-top:2px;box-sizing:border-box;">
+    </div>
+
+    <div style="text-align:right; gap:8px; display:flex; justify-content:flex-end;">
+      <button onclick="closeScheduleModal()" style="padding:4px 12px; border:1px solid #ddd; background:#fff; cursor:pointer;">取消</button>
+      <button onclick="confirmScheduleModal()" style="padding:4px 12px; border:none; background:#1890ff; color:#fff; cursor:pointer;">确定</button>
+    </div>
+  </div>
+</div>
+</body>
 </html>

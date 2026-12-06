@@ -24,13 +24,12 @@ function showPage(name) {
 
 // ========== 全局事件绑定（供 HTML inline 调用）==========
 window.showPage = showPage;
-window.changeMonth = changeMonth; 
-window.exportBackup = exportBackup;
+window.changeMonth = changeMonth;  
 window.handleImport = async function(event) {
   const file = event.target.files[0];
   if (!file) return;
   try {
-    const count = await importBackupToCurrent(file);
+    const count = await importBackup(file);
     alert(`✅ 已导入 ${count} 个月的数据`);
     renderCalendar();
   } catch (err) { alert('❌ 导入失败：文件格式不正确'); }
