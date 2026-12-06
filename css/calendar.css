@@ -23,6 +23,12 @@ header button.danger { background: rgba(231,76,60,.6); }
 
 .status-bar { font-size: 12px; color: #27ae60; margin: 4px 20px; min-height: 16px; flex-shrink: 0; }
 
+.iconBtn{
+  border: none;
+  background: transparent;
+  font-size: 11px;
+}
+
 .page { padding: 0 20px 20px; flex: 1; display: flex; flex-direction: column; overflow: hidden; width: 100%; }
 #page-calendar { display: flex; flex-direction: column; flex: 1; overflow: hidden; min-height: 0; }
 
