@@ -1,0 +1,73 @@
+
+.project-tag {
+ display:inline-flex;
+ align-items:center;
+ gap:0;
+ padding:4px 0 4px 10px;
+ border-radius:4px;
+ color:#333;
+ font-size:13px;
+ cursor:pointer;
+ max-width:200px;
+ overflow:hidden;
+}
+
+.project-delete-btn {
+  margin-left:6px;
+  padding:0 8px;
+  height:22px;
+  line-height:20px;
+  border:none;
+  background:transparent;
+  color:red;
+  cursor:pointer;
+  
+  font-size:13px;
+  flex-shrink:0;
+}
+
+.project-name {
+  flex:1;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.setting-section{
+  border: 1px #ccc solid;
+  padding: 15px 10px;
+  margin-bottom: 10px;
+  background: ghostwhite;
+}
+
+.setting-section-header{
+    border-bottom: 1px #eee solid;
+    margin: 10px 0;
+}
+
+.setting-section-title{
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.export-month-select {
+  padding:4px;
+  border:1px solid #ddd; 
+  height: 27px;
+}
+
+.setting-btn{
+  padding: 4px 12px;
+  border: none;
+  background: #1890ff;
+  color: #fff;
+  cursor: pointer;
+}
+
+.setting-btn-danger{
+  padding: 4px 12px;
+  border: 1px solid #ff4d4f;
+  background: #fff;
+  color: #ff4d4f;
+  cursor: pointer;
+}
