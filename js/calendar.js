@@ -220,7 +220,7 @@ async function renderCalendar() {
     const doneTasks = tasksForDay ? tasksForDay.filter(t => t.done).length : 0;
     let taskStatHtml = '';
     if (totalTasks > 0) {
-      if (doneTasks === totalTasks) taskStatHtml = `<div class="task-stat task-stat-all-done">任务：√</div>`;
+      if (doneTasks === totalTasks) taskStatHtml = `<div class="task-stat task-stat-all-done">任务：${totalTasks}  √</div>`;
       else taskStatHtml = `<div class="task-stat">任务：${totalTasks - doneTasks}/${totalTasks}</div>`;
     }
     
@@ -354,12 +354,12 @@ async function renderSidePanelsForDate(dateStr, cachedMonthData) {
     mph += `<div class="tasks-grid">`;
     for (const t of monthPlans) {
       const idx = monthPlans.indexOf(t);
-      const durTag = t.duration != null ? ` <span style="background:#1890ff32;font-size:11px;">  ${t.duration}h  </span>` : '';
+      const durTag = t.duration != null ? ` <span class="duration-tag">  ${t.duration}h  </span>` : '';
       const c = t.projectId ? await getProjectColor(t.projectId) : null;
       const borderStyle = c ? `border-left:3px solid ${c};` : '';
       mph += `<div class="task-item-card ${t.done?'task-done':''}" onclick="editPlanItem('month', ${idx})" style="cursor:pointer;${borderStyle}">
         <span class="task-check" onclick="event.stopPropagation();toggleMonthPlan(${idx})">${t.done?'✓':'○'}</span>
-        <span class="task-text">${t.text||''}${durTag}</span>
+        <span class="task-text">${t.text||''}</span>${durTag}
         <span class="task-del" onclick="event.stopPropagation();deleteMonthPlan(${idx})">✕</span>
       </div>`;
     }
@@ -375,12 +375,12 @@ async function renderSidePanelsForDate(dateStr, cachedMonthData) {
     wph += `<div class="tasks-grid">`;
     for (const t of weekPlans) {
       const idx = weekPlans.indexOf(t);
-      const durTag = t.duration != null ? ` <span style="background:#1890ff32;font-size:11px;">  ${t.duration}h  </span>` : '';
+      const durTag = t.duration != null ? ` <span class="duration-tag">  ${t.duration}h  </span>` : '';
       const c = t.projectId ? await getProjectColor(t.projectId) : null;
       const borderStyle = c ? `border-left:3px solid ${c};` : '';
       wph += `<div class="task-item-card ${t.done?'task-done':''}" style="cursor:default;${borderStyle}">
         <span class="task-check" onclick="event.stopPropagation();toggleWeekPlan(${idx})">${t.done?'✓':'○'}</span>
-        <span class="task-text">${t.text||''}${durTag}</span>
+        <span class="task-text">${t.text||''}</span>${durTag}
       </div>`;
     }
     wph += `</div>`;
@@ -401,7 +401,7 @@ async function renderSidePanelsForDate(dateStr, cachedMonthData) {
       const continuedTag = t._isContinued ? ' 📌' : '';
       const delayDays = getDelayDays(t);
       const delayTag = delayDays > 0 ? ` <span style="color:#ff4d4f;font-size:11px;">Delay:${delayDays}天</span>` : '';
-      const durationTag = t.duration != null ? ` <span style="background:#1890ff32;font-size:11px;"> ${t.duration}h </span>` : '';
+      const durationTag = t.duration != null ? ` <span class="duration-tag"> ${t.duration}h </span>` : '';
       const projColor = t.projectId ? taskColors[t.projectId] : null;
       const borderStyle = projColor ? `border-left:3px solid ${projColor};` : '';
       const targetDs = t._sourceDateStr || dateStr;
@@ -410,13 +410,13 @@ async function renderSidePanelsForDate(dateStr, cachedMonthData) {
       if (isDaily) {
         tHtml += `<div class="task-item-card ${t.done?'task-done':''}" onclick="editTaskItem('${targetDs}', '${safeText}', '${t.from||''}', '${t.planType||''}')" style="cursor:pointer;${borderStyle}">
           <span class="task-check" onclick="event.stopPropagation();toggleTaskFromCalendar('${dateStr}',${i})">${t.done?'✓':'○'}</span>
-          <span class="task-text">${t.text||''}${continuedTag}${delayTag}${durationTag}</span>
+          <span class="task-text">${t.text||''}${continuedTag}${delayTag}</span>${durationTag}
           <span class="task-del" onclick="event.stopPropagation();deleteTaskFromCalendar('${dateStr}',${i})">✕</span>
         </div>`;
       } else {
         tHtml += `<div class="task-item-card ${t.done?'task-done':''}" style="cursor:default;${borderStyle}">
           <span class="task-check" onclick="event.stopPropagation();toggleTaskFromCalendar('${dateStr}',${i})">${t.done?'✓':'○'}</span>
-          <span class="task-text">${t.text||''}${continuedTag}${delayTag}${durationTag}</span>
+          <span class="task-text">${t.text||''}${continuedTag}${delayTag}</span>${durationTag}
         </div>`;
       }
     });
@@ -590,15 +590,56 @@ async function confirmScheduleModal() {
         const year = current.getFullYear(), month = current.getMonth();
         const plans = type === 'month' ? await loadMonthPlan(year, month) : await loadWeekPlan(year, month);
         const t = plans[idx]; if (!t || !t._dateStr) return;
-        const mk = t._dateStr.slice(0, 7), md = await loadMonth(mk);
-        const taskIdx = (md[t._dateStr]?.tasks || []).findIndex(x => x.text === t.text && x.from === t.from && x.planType === t.planType);
-        if (taskIdx >= 0) {
-          md[t._dateStr].tasks[taskIdx].text = text;
-          md[t._dateStr].tasks[taskIdx].from = from;
-          md[t._dateStr].tasks[taskIdx].to = to;
-          md[t._dateStr].tasks[taskIdx].duration = duration;
-          md[t._dateStr].tasks[taskIdx].projectId = projectId;
-          await saveMonth(mk, md);
+        
+        const oldDateStr = t._dateStr;
+        const oldToStr = t.to ? t.to.slice(0, 10) : '';
+        const newToStr = to.slice(0, 10);
+        const oldMk = oldDateStr.slice(0, 7);
+        const md = await loadMonth(oldMk);
+        
+        // 找到原任务索引
+        const taskIdx = (md[oldDateStr]?.tasks || []).findIndex(x => x.text === t.text && x.from === t.from && x.planType === t.planType);
+        if (taskIdx < 0) return;
+        
+        // 构建更新后的任务对象
+        const updatedTask = {
+          ...md[oldDateStr].tasks[taskIdx],
+          text,
+          from,
+          to,
+          duration,
+          projectId
+        };
+        
+        if (oldToStr !== newToStr) {
+          // ★ 结束日期变了：从旧 key 删除
+          md[oldDateStr].tasks.splice(taskIdx, 1);
+          // 确保旧日期节点干净
+          if (!md[oldDateStr].tasks) md[oldDateStr].tasks = [];
+          
+          // ★ 以新的结束日期作为 key 重新保存
+          if (!md[newToStr]) md[newToStr] = { schedules: [] };
+          if (!md[newToStr].tasks) md[newToStr].tasks = [];
+          md[newToStr].tasks.push(updatedTask);
+          
+          await saveMonth(oldMk, md);
+          
+          // 如果新结束日期在不同月份，还要保存新月份的数据
+          const newMk = newToStr.slice(0, 7);
+          if (newMk !== oldMk) {
+            const newMd = await loadMonth(newMk);
+            if (!newMd[newToStr]) newMd[newToStr] = { schedules: [] };
+            if (!newMd[newToStr].tasks) newMd[newToStr].tasks = [];
+            // 避免重复，先移除再添加
+            const dupIdx = newMd[newToStr].tasks.findIndex(x => x.text === text && x.from === from && x.planType === t.planType);
+            if (dupIdx >= 0) newMd[newToStr].tasks.splice(dupIdx, 1);
+            newMd[newToStr].tasks.push(updatedTask);
+            await saveMonth(newMk, newMd);
+          }
+        } else {
+          // ★ 结束日期没变：原地更新
+          md[oldDateStr].tasks[taskIdx] = updatedTask;
+          await saveMonth(oldMk, md);
         }
       }
     } else {
