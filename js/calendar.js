@@ -289,60 +289,64 @@ async function renderSidePanelsForDate(dateStr, cachedMonthData) {
   const monthData = cachedMonthData || await loadMonth(monthKey);
   const dayData = monthData[dateStr] || {};
 
+  // ===== 左栏：日程（修复跨小时合并）=====
   let schHtml = `<div class="panel-title-row"><span class="panel-title">${dateStr} 日程</span><span class="panel-add-btn" onclick="openCalendarScheduleModal('schedule')">+</span></div>`;
-  schHtml += `<div class="schedule-vertical-wrap">`;
-  
+  schHtml += `<div class="schedule-vertical-wrap" style="position:relative;">`;
+
   const schedColors = {};
   for (const s of (dayData.schedules||[])) {
     if (s.projectId) schedColors[s.projectId] = await getProjectColor(s.projectId);
   }
-  
+
   function timeToMinutes(t) {
     const str = (t || '').includes('T') ? (t || '').split('T')[1] : (t || '');
     const [h, m = 0] = str.split(':').map(Number);
     return h * 60 + m;
   }
-  
+
+  // 时间轴范围：9:00 ~ 19:00
+  const AXIS_START = 9 * 60; // 540
+  const AXIS_END = 19 * 60;  // 1140
+  const AXIS_TOTAL = AXIS_END - AXIS_START; // 600 分钟
+  const HOUR_HEIGHT = 60; // 每小时高度 px（根据实际 CSS 调整）
+
+  // 先渲染小时背景刻度线
   for (let h = 9; h <= 19; h++) {
     const hourLabel = String(h).padStart(2,'0') + ':00';
-    const hourStart = h * 60;
-    const hourEnd = hourStart + 60;
-    
-    const hourScheds = [];
-    (dayData.schedules||[]).forEach((s, idx) => {
-      const sStart = timeToMinutes(s.from);
-      const sEnd = timeToMinutes(s.to || s.from);
-      if (sStart < hourEnd && sEnd > hourStart) {
-        hourScheds.push({ s, idx, sStart, sEnd });
-      }
-    });
-    
-    schHtml += `<div class="schedule-v-hour">`;
-    schHtml += `<div class="schedule-v-label">${hourLabel}</div>`;
-    schHtml += `<div class="schedule-v-slots">`;
-    
-    hourScheds.forEach(({ s, idx, sStart, sEnd }) => {
-      const c = s.projectId ? schedColors[s.projectId] : null;
-      const itemBg = c ? c + '22' : '#e6f7ff';
-      const itemBorder = c || '#1890ff';
-      
-      const segStart = Math.max(sStart, hourStart);
-      const segEnd = Math.min(sEnd, hourEnd);
-      const topPct = ((segStart - hourStart) / 60) * 100;
-      const heightPct = ((segEnd - segStart) / 60) * 100;
-      
-      const displayStart = (s.from || '').includes('T') ? (s.from || '').split('T')[1].slice(0,5) : (s.from || '').slice(0,5);
-      const displayEnd = (s.to || '').includes('T') ? (s.to || '').split('T')[1].slice(0,5) : (s.to || '').slice(0,5);
-      const timeLabel = displayStart + (displayEnd && displayEnd !== displayStart ? '~' + displayEnd : '');
-      
-      schHtml += `<div class="schedule-v-item" onclick="event.stopPropagation();editScheduleItem('${dateStr}', ${idx})" 
-        style="position:absolute;top:${topPct}%;height:${heightPct}%;left:0;right:0;background:${itemBg};border-left:2px solid ${itemBorder};padding:2px 4px;font-size:11px;cursor:pointer;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-start;line-height:1.2;z-index:1;box-sizing:border-box;">
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${timeLabel} ${s.text||''}</span>
-      </div>`;
-    });
-    
-    schHtml += `</div></div>`;
+    schHtml += `<div class="schedule-v-hour" style="position:relative;height:${HOUR_HEIGHT}px;">
+      <div class="schedule-v-label" style="position:absolute;left:0;top:0;width:45px;font-size:11px;color:#999;">${hourLabel}</div>
+      <div class="schedule-v-slots" style="position:absolute;left:50px;right:0;top:0;bottom:0;border-left:1px solid #eee;"></div>
+    </div>`;
   }
+
+  // 再叠加日程块（绝对定位到整个容器）
+  schHtml += `<div style="position:absolute;top:0;left:50px;right:0;bottom:0;">`;
+  (dayData.schedules || []).forEach((s, idx) => {
+    const sStart = timeToMinutes(s.from);
+    const sEnd = timeToMinutes(s.to || s.from);
+    // 裁剪到时间轴范围内
+    const segStart = Math.max(sStart, AXIS_START);
+    const segEnd = Math.min(sEnd, AXIS_END);
+    if (segEnd <= AXIS_START || segStart >= AXIS_END) return; // 完全在范围外
+
+    const c = s.projectId ? schedColors[s.projectId] : null;
+    const itemBg = c ? c + '22' : '#e6f7ff';
+    const itemBorder = c || '#1890ff';
+
+    // 计算绝对位置（相对于整个 9~19 轴）
+    const topPct = ((segStart - AXIS_START) / AXIS_TOTAL) * 100;
+    const heightPct = ((segEnd - segStart) / AXIS_TOTAL) * 100;
+
+    const displayStart = (s.from || '').includes('T') ? (s.from || '').split('T')[1].slice(0,5) : (s.from || '').slice(0,5);
+    const displayEnd = (s.to || '').includes('T') ? (s.to || '').split('T')[1].slice(0,5) : (s.to || '').slice(0,5);
+    const timeLabel = displayStart + (displayEnd && displayEnd !== displayStart ? '~' + displayEnd : '');
+
+    schHtml += `<div class="schedule-v-item" onclick="event.stopPropagation();editScheduleItem('${dateStr}', ${idx})" 
+      style="position:absolute;top:${topPct}%;height:${heightPct}%;left:0;right:0;background:${itemBg};border-left:2px solid ${itemBorder};padding:2px 4px;font-size:11px;cursor:pointer;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-start;line-height:1.2;z-index:2;box-sizing:border-box;border-radius:2px;margin-right:2px;">
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${timeLabel} ${s.text||''}</span>
+    </div>`;
+  });
+  schHtml += `</div>`;
   schHtml += `</div>`;
   document.getElementById('side-schedule').innerHTML = schHtml;
 
@@ -586,62 +590,62 @@ async function confirmScheduleModal() {
           await saveMonth(mk, md);
         }
       } else if ((type === 'month' || type === 'week') && editIndex !== null) {
-        const idx = Number(editIndex);
-        const year = current.getFullYear(), month = current.getMonth();
-        const plans = type === 'month' ? await loadMonthPlan(year, month) : await loadWeekPlan(year, month);
-        const t = plans[idx]; if (!t || !t._dateStr) return;
+      const idx = Number(editIndex);
+      const year = current.getFullYear(), month = current.getMonth();
+      const plans = type === 'month' ? await loadMonthPlan(year, month) : await loadWeekPlan(year, month);
+      const t = plans[idx]; if (!t || !t._dateStr) return;
+      
+      const oldDateStr = t._dateStr;
+      const oldToStr = t.to ? t.to.slice(0, 10) : '';
+      const newToStr = to.slice(0, 10);
+      const oldMk = oldDateStr.slice(0, 7);
+      const md = await loadMonth(oldMk);
+      
+      // 找到原任务索引
+      const taskIdx = (md[oldDateStr]?.tasks || []).findIndex(x => x.text === t.text && x.from === t.from && x.planType === t.planType);
+      if (taskIdx < 0) return;
+      
+      // 构建更新后的任务对象
+      const updatedTask = {
+        ...md[oldDateStr].tasks[taskIdx],
+        text,
+        from,
+        to,
+        duration,
+        projectId
+      };
+      
+      if (oldToStr !== newToStr) {
+        // ★ 结束日期变了：从旧 key 删除
+        md[oldDateStr].tasks.splice(taskIdx, 1);
+        // 确保旧日期节点干净
+        if (!md[oldDateStr].tasks) md[oldDateStr].tasks = [];
         
-        const oldDateStr = t._dateStr;
-        const oldToStr = t.to ? t.to.slice(0, 10) : '';
-        const newToStr = to.slice(0, 10);
-        const oldMk = oldDateStr.slice(0, 7);
-        const md = await loadMonth(oldMk);
+        // ★ 以新的结束日期作为 key 重新保存
+        if (!md[newToStr]) md[newToStr] = { schedules: [] };
+        if (!md[newToStr].tasks) md[newToStr].tasks = [];
+        md[newToStr].tasks.push(updatedTask);
         
-        // 找到原任务索引
-        const taskIdx = (md[oldDateStr]?.tasks || []).findIndex(x => x.text === t.text && x.from === t.from && x.planType === t.planType);
-        if (taskIdx < 0) return;
+        await saveMonth(oldMk, md);
         
-        // 构建更新后的任务对象
-        const updatedTask = {
-          ...md[oldDateStr].tasks[taskIdx],
-          text,
-          from,
-          to,
-          duration,
-          projectId
-        };
-        
-        if (oldToStr !== newToStr) {
-          // ★ 结束日期变了：从旧 key 删除
-          md[oldDateStr].tasks.splice(taskIdx, 1);
-          // 确保旧日期节点干净
-          if (!md[oldDateStr].tasks) md[oldDateStr].tasks = [];
-          
-          // ★ 以新的结束日期作为 key 重新保存
-          if (!md[newToStr]) md[newToStr] = { schedules: [] };
-          if (!md[newToStr].tasks) md[newToStr].tasks = [];
-          md[newToStr].tasks.push(updatedTask);
-          
-          await saveMonth(oldMk, md);
-          
-          // 如果新结束日期在不同月份，还要保存新月份的数据
-          const newMk = newToStr.slice(0, 7);
-          if (newMk !== oldMk) {
-            const newMd = await loadMonth(newMk);
-            if (!newMd[newToStr]) newMd[newToStr] = { schedules: [] };
-            if (!newMd[newToStr].tasks) newMd[newToStr].tasks = [];
-            // 避免重复，先移除再添加
-            const dupIdx = newMd[newToStr].tasks.findIndex(x => x.text === text && x.from === from && x.planType === t.planType);
-            if (dupIdx >= 0) newMd[newToStr].tasks.splice(dupIdx, 1);
-            newMd[newToStr].tasks.push(updatedTask);
-            await saveMonth(newMk, newMd);
-          }
-        } else {
-          // ★ 结束日期没变：原地更新
-          md[oldDateStr].tasks[taskIdx] = updatedTask;
-          await saveMonth(oldMk, md);
+        // 如果新结束日期在不同月份，还要保存新月份的数据
+        const newMk = newToStr.slice(0, 7);
+        if (newMk !== oldMk) {
+          const newMd = await loadMonth(newMk);
+          if (!newMd[newToStr]) newMd[newToStr] = { schedules: [] };
+          if (!newMd[newToStr].tasks) newMd[newToStr].tasks = [];
+          // 避免重复，先移除再添加
+          const dupIdx = newMd[newToStr].tasks.findIndex(x => x.text === text && x.from === from && x.planType === t.planType);
+          if (dupIdx >= 0) newMd[newToStr].tasks.splice(dupIdx, 1);
+          newMd[newToStr].tasks.push(updatedTask);
+          await saveMonth(newMk, newMd);
         }
+      } else {
+        // ★ 结束日期没变：原地更新
+        md[oldDateStr].tasks[taskIdx] = updatedTask;
+        await saveMonth(oldMk, md);
       }
+    }
     } else {
       if (type === 'schedule' && targetDateStr) {
         const mk = targetDateStr.slice(0, 7), md = await loadMonth(mk);
