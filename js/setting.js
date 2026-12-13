@@ -51,33 +51,43 @@ function renderSettingPage() {
         <div id="projtask-list" class="project-list"></div>
       </div>
 
-      <!-- 功能4：导入节假日设定 -->
+      <!-- 功能4+5：节假日设定 & 导出每日任务 左右排版 -->
       <div class="setting-section">
         <div class="setting-section-header">
-          <span class="setting-section-title">节假日设定</span>
+          <span class="setting-section-title">节假日与导出</span>
         </div>
-        <div class="setting-placeholder" style="display:flex;align-items:center;gap:8px;padding:8px 0;">
-          <input type="file" id="holiday-file-input" accept=".txt" style="min-width:0;">
-          <button onclick="importHolidayFile()" class="setting-btn" style="white-space:nowrap;">导入TXT</button>
-          <button onclick="clearHolidayData()" class="setting-btn-danger">清空</button>
+        <div style="display:flex;gap:16px;">
+          <!-- 左：节假日设定 -->
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:13px;font-weight:500;margin-bottom:6px;color:#666;">节假日设定</div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="file" id="holiday-file-input" accept=".txt" style="min-width:0;">
+              <button onclick="importHolidayFile()" class="setting-btn" style="white-space:nowrap;">导入TXT</button>
+              <button onclick="clearHolidayData()" class="setting-btn-danger">清空</button>
+            </div>
+            <div id="holiday-status" style="font-size:12px;color:#999;margin-top:4px;"></div>
+          </div>
+          <!-- 右：导出每日任务 -->
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:13px;font-weight:500;margin-bottom:6px;color:#666;">导出每日任务</div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <select id="export-month-select" class="export-month-select">
+                <option value="">选择月份</option>
+              </select>
+              <button onclick="exportDailyTasks()" class="setting-btn" style="white-space:nowrap;">导出TXT</button>
+            </div>
+            <div id="export-status" style="font-size:12px;color:#999;margin-top:4px;"></div>
+          </div>
         </div>
-        <div id="holiday-status" style="font-size:12px;color:#999;margin-top:4px;"></div>
       </div>
 
-      <!-- 功能5：导出每日任务 -->
+      <!-- 功能6：工作日设定 -->
       <div class="setting-section">
         <div class="setting-section-header">
-          <span class="setting-section-title">导出每日任务</span>
+          <span class="setting-section-title">工作日设定</span>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;padding:8px 0;">
-          <select id="export-month-select" class="export-month-select">
-            <option value="">选择月份</option>
-          </select>
-          <button onclick="exportDailyTasks()" class="setting-btn" style="white-space:nowrap;">导出TXT</button>
-        </div>
-        <div id="export-status" style="font-size:12px;color:#999;margin-top:4px;"></div>
+        <div id="monthly-workdays-list"></div>
       </div>
-    </div>
   `;
   document.body.insertBefore(page, document.getElementById('schedule-modal'));
 
@@ -423,7 +433,7 @@ window.showPage = function(page) {
     document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
     const settingPage = document.getElementById(SETTING_PAGE_ID);
     if (settingPage) settingPage.style.display = 'block';
-    loadProjectList(); loadStaffList(); loadProjtaskList();
+    loadProjectList(); loadStaffList(); loadProjtaskList();loadMonthlyWorkdaysList();
   } else if (_originalShowPage) {
     _originalShowPage(page);
   }
@@ -451,4 +461,84 @@ async function clearHolidayData() {
   const statusEl = document.getElementById('holiday-status');
   if (statusEl) statusEl.innerHTML = '<span style="color:#999;">已清空节假日数据</span>';
   if (typeof renderCalendar === 'function') renderCalendar();
+}
+
+// ========== 功能6：工作日设定（monthlyworkdays） ==========
+async function loadMonthlyWorkdaysList() {
+  const container = document.getElementById('monthly-workdays-list');
+  if (!container) return;
+  const db = await openDB();
+  const list = await new Promise(resolve => {
+    db.transaction('monthlyworkdays').objectStore('monthlyworkdays').getAll().onsuccess = e => resolve(e.target.result || []);
+  });
+  list.sort((a, b) => (a.year || '').localeCompare(b.year || ''));
+
+  let html = '<table style="width:100%;border-collapse:collapse;font-size:13px;">';
+  html += '<thead><tr style="background:#f5f5f5;">';
+  html += '<th style="border:1px solid #ddd;padding:6px;">年份</th>';
+  html += '<th style="border:1px solid #ddd;padding:6px;">1月</th>';
+  html += '<th style="border:1px solid #ddd;padding:6px;">2月</th>';
+  html += '<th style="border:1px solid #ddd;padding:6px;">3月</th>';
+  html += '<th style="border:1px solid #ddd;padding:6px;">4月</th>';
+  html += '<th style="border:1px solid #ddd;padding:6px;">5月</th>';
+  html += '<th style="border:1px solid #ddd;padding:6px;">6月</th>';
+  html += '<th style="border:1px solid #ddd;padding:6px;">7月</th>';
+  html += '<th style="border:1px solid #ddd;padding:6px;">8月</th>';
+  html += '<th style="border:1px solid #ddd;padding:6px;">9月</th>';
+  html += '<th style="border:1px solid #ddd;padding:6px;">10月</th>';
+  html += '<th style="border:1px solid #ddd;padding:6px;">11月</th>';
+  html += '<th style="border:1px solid #ddd;padding:6px;">12月</th>';
+  html += '<th style="border:1px solid #ddd;padding:6px;">操作</th>';
+  html += '</tr></thead><tbody>';
+
+  if (list.length === 0) {
+    html += '<tr><td colspan="14" style="text-align:center;color:#bbb;padding:12px;">暂无数据，点击下方添加</td></tr>';
+  } else {
+    list.forEach(d => {
+      html += `<tr data-id="${d.id}">`;
+      html += `<td style="border:1px solid #ddd;padding:4px;"><input data-field="year" value="${d.year || ''}" style="width:60px;padding:2px;border:1px solid #ddd;box-sizing:border-box;"></td>`;
+      for (let i = 1; i <= 12; i++) {
+        const val = d['m' + i] != null ? d['m' + i] : '';
+        html += `<td style="border:1px solid #ddd;padding:4px;"><input data-field="m${i}" value="${val}" style="width:40px;padding:2px;border:1px solid #ddd;box-sizing:border-box;text-align:center;"></td>`;
+      }
+      html += `<td style="border:1px solid #ddd;padding:4px;text-align:center;"><button onclick="removeMonthlyWorkday(${d.id})" style="padding:2px 8px;cursor:pointer;color:#ff4d4f;border:none;background:transparent;">删除</button></td>`;
+      html += '</tr>';
+    });
+  }
+  html += '</tbody></table>';
+  html += '<button onclick="addMonthlyWorkdayRow()" class="setting-btn" style="margin-top:8px;">+ 新建</button>';
+  container.innerHTML = html;
+
+  // 单元格输入后自动保存
+  container.querySelectorAll('input[data-field]').forEach(input => {
+    input.addEventListener('blur', function() {
+      const tr = this.closest('tr');
+      const id = Number(tr.dataset.id);
+      const field = this.dataset.field;
+      saveMonthlyWorkdayField(id, field, this.value);
+    });
+  });
+}
+
+async function addMonthlyWorkdayRow() {
+  const db = await openDB();
+  const data = { year: '', m1: '', m2: '', m3: '', m4: '', m5: '', m6: '', m7: '', m8: '', m9: '', m10: '', m11: '', m12: '' };
+  await new Promise(r => { const tx = db.transaction('monthlyworkdays', 'readwrite'); tx.objectStore('monthlyworkdays').add(data); tx.oncomplete = r; });
+  loadMonthlyWorkdaysList();
+}
+
+async function saveMonthlyWorkdayField(id, field, value) {
+  const db = await openDB();
+  const store = db.transaction('monthlyworkdays', 'readwrite').objectStore('monthlyworkdays');
+  const data = await new Promise(resolve => { store.get(id).onsuccess = e => resolve(e.target.result); });
+  if (!data) return;
+  if (field === 'year') data[field] = value; else data[field] = value === '' ? '' : Number(value);
+  store.put(data);
+}
+
+async function removeMonthlyWorkday(id) {
+  if (!confirm('确定删除该年数据？')) return;
+  const db = await openDB();
+  await new Promise(r => { const tx = db.transaction('monthlyworkdays', 'readwrite'); tx.objectStore('monthlyworkdays').delete(id); tx.oncomplete = r; });
+  loadMonthlyWorkdaysList();
 }

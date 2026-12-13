@@ -1,6 +1,6 @@
 // ========== IndexedDB 封装 ==========
 const DB_NAME = 'ScheduleDB';
-const DB_VERSION = 9;
+const DB_VERSION = 10;
 let db = null;
 
 function openDB() {
