@@ -1,0 +1,9 @@
+.projstaff-sub-row {
+    border-left: 1px solid #eee;
+    border-right: 1px solid #eee;
+}
+
+.projtask-sub-row {
+    border: 1px solid #eee;
+    border-top: none;   
+}

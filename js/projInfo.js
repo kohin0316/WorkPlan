@@ -2,7 +2,7 @@
 const PROJINFO_PAGE_ID = 'page-projinfo';
 
 function renderProjInfoPage() {
- if (document.getElementById(PROJINFO_PAGE_ID)) return;
+  if (document.getElementById(PROJINFO_PAGE_ID)) return;
 
   const page = document.createElement('div');
   page.id = PROJINFO_PAGE_ID;
@@ -35,13 +35,12 @@ function renderProjInfoPage() {
     </div>
   `;
   const modal = document.getElementById('schedule-modal');
-  if (modal) {
-    document.body.insertBefore(page, modal);
-  } else {
-    document.body.appendChild(page);
-  }
+  if (modal) { document.body.insertBefore(page, modal); } else { document.body.appendChild(page); }
   loadProjListTable();
 }
+
+// 当前展开的项目ID（保证同时只有一条展开）
+let _expandedProjectId = null;
 
 async function loadProjListTable() {
   const tbody = document.getElementById('projlist-tbody');
@@ -50,13 +49,13 @@ async function loadProjListTable() {
   const list = await new Promise(resolve => {
     db.transaction('projList').objectStore('projList').getAll().onsuccess = e => resolve(e.target.result || []);
   });
-  list.sort((a, b) => b.id - a.id);
+  list.sort((a, b) => a.id - b.id);
   if (list.length === 0) {
     tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;color:#bbb;padding:12px;">暂无项目数据</td></tr>';
     return;
   }
   tbody.innerHTML = list.map(d => `
-    <tr data-id="${d.id}">
+    <tr data-id="${d.id}" ondblclick="dblclickToggleProjSubTables(${d.id}, '${d.projectCode || ''}')" style="cursor:pointer;">
       <td style="border:1px solid #ddd;padding:6px;text-align:center;">${d.id}</td>
       <td style="border:1px solid #ddd;padding:6px;">${d.projectCode || ''}</td>
       <td style="border:1px solid #ddd;padding:6px;">${d.projectName || ''}</td>
@@ -70,34 +69,69 @@ async function loadProjListTable() {
         <span style="padding:2px 6px;border-radius:3px;font-size:12px;${stateStyle(d.state)}">${stateText(d.state)}</span>
       </td>
       <td style="border:1px solid #ddd;padding:6px;text-align:center;">
-        <button onclick="editProjList(${d.id})" style="padding:2px 8px;cursor:pointer;">编辑</button>
-        <button onclick="openProjStaffModal(${d.id})" style="padding:2px 8px;cursor:pointer;color:#1890ff;">添加人员</button>
-        <button onclick="openProjTaskModal(${d.id})" style="padding:2px 8px;cursor:pointer;color:#52c41a;">添加任务</button>
-        <button onclick="removeProjList(${d.id})" style="padding:2px 8px;cursor:pointer;color:#ff4d4f;">删除</button>
-        <button onclick="toggleProjStaffSubTable(${d.id}, '${d.projectCode || ''}')" style="padding:2px 8px;cursor:pointer;color:#999;" title="人员明细">👤</button>
-        <button onclick="toggleProjTaskSubTable(${d.id}, '${d.projectCode || ''}')" style="padding:2px 8px;cursor:pointer;color:#999;" title="任务明细">📋</button>
+        <button onclick="event.stopPropagation();editProjList(${d.id})" style="padding:2px 8px;cursor:pointer;">编辑</button>
+        <button onclick="event.stopPropagation();removeProjList(${d.id})" style="padding:2px 8px;cursor:pointer;color:#ff4d4f;">删除</button>
       </td>
     </tr>
   `).join('');
 }
 
-async function toggleProjStaffSubTable(projectId, projectCode) {
-  const tr = document.querySelector(`#projlist-tbody tr[data-id="${projectId}"]`);
-  if (!tr) return;
-  const nextTr = tr.nextElementSibling;
-  if (nextTr && nextTr.classList.contains('projstaff-sub-row')) {
-    nextTr.remove();
+// 双击展开/收起人员和任务子表格（保证同时只有一条展开）
+async function dblclickToggleProjSubTables(projectId, projectCode) {
+  // 如果点击的是已展开的那条 → 收起
+  if (_expandedProjectId === projectId) {
+    removeSubRowsByProjectId(projectId);
+    _expandedProjectId = null;
     return;
   }
-  let insertAfter = tr;
-  if (nextTr && nextTr.classList.contains('projtask-sub-row')) {
-    insertAfter = nextTr;
+  // 如果已有其他展开 → 先收起
+  if (_expandedProjectId !== null) {
+    removeSubRowsByProjectId(_expandedProjectId);
   }
+  // 展开新行
+  const tr = document.querySelector(`#projlist-tbody tr[data-id="${projectId}"]`);
+  if (!tr) return;
+  const staffSubTr = document.createElement('tr');
+  staffSubTr.className = 'projstaff-sub-row';
+  staffSubTr.innerHTML = '<td colspan="11" style="padding:0;border:none;"><div style="text-align:center;color:#bbb;padding:12px;">加载人员中...</div></td>';
+  tr.after(staffSubTr);
+  await loadProjStaffSubTable(projectId, projectCode, staffSubTr);
+  const taskSubTr = document.createElement('tr');
+  taskSubTr.className = 'projtask-sub-row';
+  taskSubTr.innerHTML = '<td colspan="11" style="padding:0;border:none;"><div style="text-align:center;color:#bbb;padding:12px;">加载任务中...</div></td>';
+  staffSubTr.after(taskSubTr);
+  await loadProjTaskSubTable(projectId, projectCode, taskSubTr);
+  _expandedProjectId = projectId;
+}
+
+// 移除指定项目的子行
+function removeSubRowsByProjectId(projectId) {
+  const tr = document.querySelector(`#projlist-tbody tr[data-id="${projectId}"]`);
+  if (!tr) return;
+  let next = tr.nextElementSibling;
+  while (next && (next.classList.contains('projstaff-sub-row') || next.classList.contains('projtask-sub-row'))) {
+    const toRemove = next;
+    next = next.nextElementSibling;
+    toRemove.remove();
+  }
+}
+
+async function toggleProjStaffSubTable(projectId, projectCode) {
+  // 收起逻辑：如果已展开则收起
+  if (_expandedProjectId === projectId) { removeSubRowsByProjectId(projectId); _expandedProjectId = null; return; }
+  // 先收起其他
+  if (_expandedProjectId !== null) removeSubRowsByProjectId(_expandedProjectId);
+  const tr = document.querySelector(`#projlist-tbody tr[data-id="${projectId}"]`);
+  if (!tr) return;
+  let insertAfter = tr;
+  const nextTr = tr.nextElementSibling;
+  if (nextTr && nextTr.classList.contains('projtask-sub-row')) insertAfter = nextTr;
   const subTr = document.createElement('tr');
   subTr.className = 'projstaff-sub-row';
   subTr.innerHTML = '<td colspan="11" style="padding:0;border:none;"><div style="text-align:center;color:#bbb;padding:12px;">加载中...</div></td>';
   insertAfter.after(subTr);
   await loadProjStaffSubTable(projectId, projectCode, subTr);
+  _expandedProjectId = projectId;
 }
 
 function stateStyle(state) {
@@ -110,13 +144,14 @@ function stateStyle(state) {
 }
 function stateText(state) { return state || '未开始'; }
 
+// ========== 项目编辑弹窗（含人员选择+任务选择） ==========
 function openProjListModal(id, data) {
   closeProjListModal();
   const overlay = document.createElement('div');
   overlay.id = 'projlist-modal-overlay';
   overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;display:flex;align-items:center;justify-content:center;';
   overlay.innerHTML = `
-    <div style="background:#fff;border-radius:8px;padding:20px;width:480px;max-height:80vh;overflow-y:auto;">
+    <div style="background:#fff;border-radius:8px;padding:20px;width:600px;max-height:85vh;overflow-y:auto;">
       <h3 style="margin:0 0 16px;font-size:15px;">${id ? '编辑项目' : '新增项目'}</h3>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div><label style="font-size:12px;color:#666;">项目编码</label><input id="pl-projectCode" type="text" value="${data?.projectCode || ''}" style="width:100%;padding:4px;border:1px solid #ddd;box-sizing:border-box;"></div>
@@ -136,6 +171,13 @@ function openProjListModal(id, data) {
           </select>
         </div>
       </div>
+      ${id ? `
+      <div style="margin-top:14px;padding-top:14px;border-top:1px solid #eee;">
+        <div style="font-size:13px;font-weight:500;margin-bottom:8px;">👤 人员分配</div>
+        <div id="proj-modal-staff-area" style="border:1px solid #ddd;padding:8px;max-height:150px;overflow-y:auto;">加载中...</div>
+        <div style="font-size:13px;font-weight:500;margin-top:12px;margin-bottom:8px;">📋 任务分配</div>
+        <div id="proj-modal-task-area" style="border:1px solid #ddd;padding:8px;max-height:150px;overflow-y:auto;">加载中...</div>
+      </div>` : ''}
       <div style="text-align:right;margin-top:16px;display:flex;gap:8px;justify-content:flex-end;">
         <button onclick="closeProjListModal()" style="padding:4px 14px;border:1px solid #ddd;background:#fff;cursor:pointer;">取消</button>
         <button onclick="saveProjList(${id || 'null'})" style="padding:4px 14px;border:none;background:#1890ff;color:#fff;cursor:pointer;">确定</button>
@@ -143,6 +185,42 @@ function openProjListModal(id, data) {
     </div>
   `;
   document.body.appendChild(overlay);
+  if (id && data) {
+    renderProjModalStaffArea(data.projectCode);
+    renderProjModalTaskArea(data.projectCode);
+  }
+}
+
+async function renderProjModalStaffArea(projectCode) {
+  const el = document.getElementById('proj-modal-staff-area');
+  if (!el) return;
+  const db = await openDB();
+  const staffList = await new Promise(resolve => db.transaction('staff').objectStore('staff').getAll().onsuccess = e => resolve(e.target.result || []));
+  const assignedStaff = await new Promise(resolve => db.transaction('projstaff').objectStore('projstaff').getAll().onsuccess = e => resolve(e.target.result || []));
+  const assignedCodes = assignedStaff.filter(s => s.projectCode === projectCode).map(s => s.staffCode);
+  if (staffList.length === 0) { el.innerHTML = '<span style="color:#bbb;">暂无人员数据</span>'; return; }
+  el.innerHTML = staffList.map(s => `
+    <label style="display:inline-block;padding:3px 8px;cursor:pointer;">
+      <input type="checkbox" class="modal-staff-cb" value="${s.code}" data-assigned="${assignedCodes.includes(s.code)}" ${assignedCodes.includes(s.code) ? 'checked' : ''} style="margin-right:4px;">
+      <span style="font-size:12px;">${s.name}(${s.code})</span>
+    </label>
+  `).join('');
+}
+
+async function renderProjModalTaskArea(projectCode) {
+  const el = document.getElementById('proj-modal-task-area');
+  if (!el) return;
+  const db = await openDB();
+  const taskList = await new Promise(resolve => db.transaction('projtask').objectStore('projtask').getAll().onsuccess = e => resolve(e.target.result || []));
+  const assignedTasks = await new Promise(resolve => db.transaction('projtaskdtl').objectStore('projtaskdtl').getAll().onsuccess = e => resolve(e.target.result || []));
+  const assignedTaskIds = assignedTasks.filter(t => t.projectCode === projectCode).map(t => t.taskId);
+  if (taskList.length === 0) { el.innerHTML = '<span style="color:#bbb;">暂无任务数据</span>'; return; }
+  el.innerHTML = taskList.map(t => `
+    <label style="display:inline-block;padding:3px 8px;cursor:pointer;">
+      <input type="checkbox" class="modal-task-cb" value="${t.id}" data-monthly="${t.isMonthly}" data-assigned="${assignedTaskIds.includes(t.id)}" ${assignedTaskIds.includes(t.id) ? 'checked' : ''} style="margin-right:4px;">
+      <span style="font-size:12px;">${t.name}(${t.code})${t.isMonthly ? ' <span style="color:#ff9800;">[月]</span>' : ''}</span>
+    </label>
+  `).join('');
 }
 
 function closeProjListModal() { const m = document.getElementById('projlist-modal-overlay'); if (m) m.remove(); }
@@ -165,15 +243,55 @@ async function saveProjList(id) {
   const db = await openDB();
   if (id) data.id = id;
   await new Promise(r => { const tx = db.transaction('projList', 'readwrite'); tx.objectStore('projList').put(data); tx.oncomplete = r; });
+
+  if (id) {
+    await saveProjModalStaff(data.projectCode);
+    await saveProjModalTask(data.projectCode, data.act_start_date || data.start_date, data.act_end_date || data.end_date);
+  }
+
   closeProjListModal();
   loadProjListTable();
 }
 
+async function saveProjModalStaff(projectCode) {
+  const cbs = document.querySelectorAll('.modal-staff-cb');
+  if (cbs.length === 0) return;
+  const db = await openDB();
+  const assignedStaff = await new Promise(resolve => db.transaction('projstaff').objectStore('projstaff').getAll().onsuccess = e => resolve(e.target.result || []));
+  const assignedMap = {}; assignedStaff.filter(s => s.projectCode === projectCode).forEach(s => assignedMap[s.staffCode] = s);
+  const allDtl = await new Promise(resolve => db.transaction('projstaffdtl').objectStore('projstaffdtl').getAll().onsuccess = e => resolve(e.target.result || []));
+  const tx = db.transaction(['projstaff', 'projstaffdtl'], 'readwrite');
+  const staffStore = tx.objectStore('projstaff'); const dtlStore = tx.objectStore('projstaffdtl');
+  for (const cb of cbs) {
+    const code = cb.value; const checked = cb.checked; const wasAssigned = cb.dataset.assigned === 'true';
+    if (checked && !wasAssigned) { staffStore.add({ projectCode, staffCode: code, totalManday: 0, remark: '' }); }
+    else if (!checked && wasAssigned) { const ps = assignedMap[code]; if (ps) { staffStore.delete(ps.id); allDtl.filter(d => d.projstaffId === ps.id).forEach(d => dtlStore.delete(d.id)); } }
+  }
+  await new Promise(r => { tx.oncomplete = r; });
+}
+
+async function saveProjModalTask(projectCode, actStart, actEnd) {
+  const cbs = document.querySelectorAll('.modal-task-cb');
+  if (cbs.length === 0) return;
+  const db = await openDB();
+  const months = getMonthRange(actStart, actEnd);
+  const assignedTasks = await new Promise(resolve => db.transaction('projtaskdtl').objectStore('projtaskdtl').getAll().onsuccess = e => resolve(e.target.result || []));
+  const assignedOfProject = assignedTasks.filter(t => t.projectCode === projectCode);
+  const tx = db.transaction('projtaskdtl', 'readwrite');
+  const store = tx.objectStore('projtaskdtl');
+  for (const cb of cbs) {
+    const taskId = parseInt(cb.value); const isMonthly = cb.dataset.monthly === '1'; const checked = cb.checked; const wasAssigned = cb.dataset.assigned === 'true';
+    if (checked && !wasAssigned) {
+      if (isMonthly && months.length > 0) { months.forEach(m => store.add({ projectCode, taskId, taskMonth: m, state: '未开始', remark: '' })); }
+      else { store.add({ projectCode, taskId, taskMonth: '', state: '未开始', remark: '' }); }
+    } else if (!checked && wasAssigned) { assignedOfProject.filter(d => d.taskId === taskId).forEach(d => store.delete(d.id)); }
+  }
+  await new Promise(r => { tx.oncomplete = r; });
+}
+
 function editProjList(id) {
   const db = openDB().then(db => {
-    db.transaction('projList').objectStore('projList').get(id).onsuccess = e => {
-      const d = e.target.result; if (d) openProjListModal(d.id, d);
-    };
+    db.transaction('projList').objectStore('projList').get(id).onsuccess = e => { const d = e.target.result; if (d) openProjListModal(d.id, d); };
   });
 }
 
@@ -188,407 +306,98 @@ function showProjInfoPage() {
   renderProjInfoPage();
   document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
   const page = document.getElementById(PROJINFO_PAGE_ID);
-  if (page) {
-    page.style.display = 'block';
-    loadProjListTable();
-  }
+  if (page) { page.style.display = 'block'; loadProjListTable(); }
 }
 
-// ========== 添加人员弹窗（只读展示，不可编辑子表格） ==========
-async function openProjStaffModal(projectId) {
-  closeProjStaffModal();
-  const db = await openDB();
-  const project = await new Promise(resolve => { db.transaction('projList').objectStore('projList').get(projectId).onsuccess = e => resolve(e.target.result); });
-  const staffList = await new Promise(resolve => { db.transaction('staff').objectStore('staff').getAll().onsuccess = e => resolve(e.target.result || []); });
-  const assignedStaff = await new Promise(resolve => { db.transaction('projstaff').objectStore('projstaff').getAll().onsuccess = e => resolve(e.target.result || []); });
-  const assignedCodes = assignedStaff.filter(s => s.projectCode === project.projectCode).map(s => s.staffCode);
-
-  const overlay = document.createElement('div');
-  overlay.id = 'projstaff-modal-overlay';
-  overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;display:flex;align-items:center;justify-content:center;';
-  
-  let html = `
-    <div style="background:#fff;border-radius:8px;padding:20px;width:500px;max-height:80vh;overflow-y:auto;">
-      <h3 style="margin:0 0 12px;font-size:15px;">添加人员 - ${project.projectName || project.projectCode}</h3>
-      <div style="font-size:12px;color:#666;margin-bottom:10px;">勾选要添加/移除的人员（已分配的取消勾选即可移除）：</div>
-      <div style="max-height:300px;overflow-y:auto;border:1px solid #ddd;padding:8px;">
-  `;
-  
-  if (staffList.length === 0) {
-    html += '<div style="color:#bbb;text-align:center;padding:12px;">暂无人员数据</div>';
-  } else {
-    staffList.forEach(s => {
-      const checked = assignedCodes.includes(s.code) ? 'checked' : '';
-      // 不再 disabled，已分配的也可以取消勾选
-      html += `
-        <label style="display:block;padding:4px 0;cursor:pointer;">
-          <input type="checkbox" class="projstaff-checkbox" value="${s.code}" data-assigned="${assignedCodes.includes(s.code)}" ${checked} style="margin-right:6px;">
-          <span style="font-size:13px;">${s.name} (${s.code})</span>
-          ${assignedCodes.includes(s.code) ? '<span style="font-size:11px;color:#52c41a;margin-left:4px;">已分配</span>' : ''}
-        </label>
-      `;
-    });
-  }
-  
-  html += `
-      </div>
-      <div style="text-align:right;margin-top:16px;display:flex;gap:8px;justify-content:flex-end;">
-        <button onclick="closeProjStaffModal()" style="padding:4px 14px;border:1px solid #ddd;background:#fff;cursor:pointer;">取消</button>
-        <button onclick="saveProjStaff(${project.id}, '${project.projectCode}')" style="padding:4px 14px;border:none;background:#1890ff;color:#fff;cursor:pointer;">保存</button>
-      </div>
-    </div>
-  `;
-  overlay.innerHTML = html;
-  document.body.appendChild(overlay);
-}
-
-function closeProjStaffModal() { const m = document.getElementById('projstaff-modal-overlay'); if (m) m.remove(); }
-
-// ========== 保存项目人员（支持新增和移除，单事务） ==========
-async function saveProjStaff(projectId, projectCode) {
-  const allCheckboxes = document.querySelectorAll('.projstaff-checkbox');
-  
-  // 所有读取操作先完成
-  const db = await openDB();
-  const assignedStaff = await new Promise(resolve => db.transaction('projstaff').objectStore('projstaff').getAll().onsuccess = e => resolve(e.target.result || []));
-  const assignedMap = {};
-  assignedStaff.filter(s => s.projectCode === projectCode).forEach(s => assignedMap[s.staffCode] = s);
-  const allDtl = await new Promise(resolve => db.transaction('projstaffdtl').objectStore('projstaffdtl').getAll().onsuccess = e => resolve(e.target.result || []));
-  
-  // 开启写事务，所有写操作同步发起
-  const tx = db.transaction(['projstaff', 'projstaffdtl'], 'readwrite');
-  const staffStore = tx.objectStore('projstaff');
-  const dtlStore = tx.objectStore('projstaffdtl');
-  
-  for (const cb of allCheckboxes) {
-    const staffCode = cb.value;
-    const isChecked = cb.checked;
-    const wasAssigned = cb.dataset.assigned === 'true';
-    
-    if (isChecked && !wasAssigned) {
-      staffStore.add({ projectCode: projectCode, staffCode: staffCode, totalManday: 0, remark: '' });
-    } else if (!isChecked && wasAssigned) {
-      const ps = assignedMap[staffCode];
-      if (ps) {
-        staffStore.delete(ps.id);
-        allDtl.filter(d => d.projstaffId === ps.id).forEach(d => dtlStore.delete(d.id));
-      }
-    }
-  }
-  
-  // 事务完成回调
-  tx.oncomplete = () => {
-    closeProjStaffModal();
-    loadProjListTable();
-  };
-  tx.onerror = () => {
-    console.error('保存失败:', tx.error);
-    alert('保存失败，请重试');
-  };
-}
-
-// ========== 加载人员子表格（恢复可编辑，无操作列） ==========
+// ========== 人员子表格 ==========
 async function loadProjStaffSubTable(projectId, projectCode, subTr) {
   const db = await openDB();
-  const projStaffList = await new Promise(resolve => {
-    db.transaction('projstaff').objectStore('projstaff').getAll().onsuccess = e => resolve(e.target.result || []);
-  });
+  const projStaffList = await new Promise(resolve => db.transaction('projstaff').objectStore('projstaff').getAll().onsuccess = e => resolve(e.target.result || []));
   const staffOfProject = projStaffList.filter(s => s.projectCode === projectCode);
-  
-  if (staffOfProject.length === 0) {
-    subTr.innerHTML = '<td colspan="11" style="padding:12px 0 12px 40px;border:none;color:#bbb;font-size:12px;">暂无人员</td>';
-    return;
-  }
-  
-  const project = await new Promise(resolve => { db.transaction('projList').objectStore('projList').get(projectId).onsuccess = e => resolve(e.target.result); });
-  const actStart = project.act_start_date || project.start_date || '';
-  const actEnd = project.act_end_date || project.end_date || '';
-  const months = getMonthRange(actStart, actEnd);
-  
-  const staffMap = {};
-  const staffList = await new Promise(resolve => { db.transaction('staff').objectStore('staff').getAll().onsuccess = e => resolve(e.target.result || []); });
-  staffList.forEach(s => staffMap[s.code] = s.name);
-  
-  const staffDtlList = await new Promise(resolve => {
-    db.transaction('projstaffdtl').objectStore('projstaffdtl').getAll().onsuccess = e => resolve(e.target.result || []);
-  });
-  
-  let html = `<td colspan="11" style="padding:0;border:none;background:#fafafa;">
-    <div style="margin-left:40px;margin-right:10px;padding:8px 0;">
-      <div style="font-size:12px;color:#666;margin-bottom:6px;font-weight:500;">👤 项目人员安排</div>
-      <div style="display:inline-block;">
-      <table style="border-collapse:collapse;font-size:12px;width:auto;">
-        <colgroup>
-          <col style="width:160px;">
-          <col style="width:60px;">
-          ${months.map(() => '<col style="width:90px;">').join('')}
-        </colgroup>
-        <thead><tr style="background:#f0f0f0;">
-          <th style="border:1px solid #ddd;padding:5px;text-align:left;">人员</th>
-          <th style="border:1px solid #ddd;padding:5px;text-align:center;">总工数</th>`;
+  if (staffOfProject.length === 0) { subTr.innerHTML = '<td colspan="11" style="padding:12px 0 12px 40px;border:none;color:#bbb;font-size:12px;">暂无人员</td>'; return; }
+  const project = await new Promise(resolve => db.transaction('projList').objectStore('projList').get(projectId).onsuccess = e => resolve(e.target.result));
+  const months = getMonthRange(project.act_start_date || project.start_date || '', project.act_end_date || project.end_date || '');
+  const staffMap = {}; (await new Promise(resolve => db.transaction('staff').objectStore('staff').getAll().onsuccess = e => resolve(e.target.result || []))).forEach(s => staffMap[s.code] = s.name);
+  const staffDtlList = await new Promise(resolve => db.transaction('projstaffdtl').objectStore('projstaffdtl').getAll().onsuccess = e => resolve(e.target.result || []));
+  let html = `<td colspan="11" style="padding:0;border:none;background:#fafafa;"><div style="margin-left:40px;margin-right:10px;padding:8px 0;"><div style="font-size:12px;color:#666;margin-bottom:6px;font-weight:500;">👤 项目人员安排</div><div style="display:inline-block;"><table style="border-collapse:collapse;font-size:12px;width:auto;"><colgroup><col style="width:160px;"><col style="width:60px;">${months.map(() => '<col style="width:90px;">').join('')}</colgroup><thead><tr style="background:#f0f0f0;"><th style="border:1px solid #ddd;padding:5px;text-align:left;">人员</th><th style="border:1px solid #ddd;padding:5px;text-align:center;">总工数</th>`;
   months.forEach(m => { html += `<th style="border:1px solid #ddd;padding:5px;text-align:center;">${m}<br><span style="font-size:10px;color:#999;">计/实</span></th>`; });
   html += `</tr></thead><tbody>`;
-  
   for (const ps of staffOfProject) {
     const dtlOfStaff = staffDtlList.filter(d => d.projstaffId === ps.id);
-    html += `<tr>
-      <td style="border:1px solid #ddd;padding:5px;white-space:nowrap;">${staffMap[ps.staffCode] || ps.staffCode} (${ps.staffCode})</td>
-      <td style="border:1px solid #ddd;padding:5px;text-align:center;"><input data-field="totalManday" data-id="${ps.id}" value="${ps.totalManday || 0}" style="width:45px;padding:2px;border:1px solid #ddd;text-align:center;font-size:13px;" onblur="updateProjStaffField(${ps.id}, 'totalManday', this.value)"></td>`;
-    
+    html += `<tr><td style="border:1px solid #ddd;padding:5px;white-space:nowrap;">${staffMap[ps.staffCode] || ps.staffCode} (${ps.staffCode})</td><td style="border:1px solid #ddd;padding:5px;text-align:center;"><input data-field="totalManday" data-id="${ps.id}" value="${ps.totalManday || 0}" style="width:45px;padding:2px;border:1px solid #ddd;text-align:center;font-size:13px;" onblur="updateProjStaffField(${ps.id}, 'totalManday', this.value)"></td>`;
     months.forEach(m => {
-      const dtl = dtlOfStaff.find(d => d.yearMonth === m);
-      const planDays = dtl ? (dtl.planDays || 0) : 0;
-      const actDays = dtl ? (dtl.actDays || 0) : 0;
-      html += `<td style="border:1px solid #ddd;padding:3px;text-align:center;">
-        <input data-field="planDays" data-projstaff-id="${ps.id}" data-month="${m}" value="${planDays}" style="width:35px;padding:1px;border:1px solid #ddd;text-align:center;font-size:13px;" onblur="updateProjStaffDtl(${ps.id}, '${m}', 'planDays', this.value)">
-        <span style="color:#ccc;font-size:10px;">/</span>
-        <input data-field="actDays" data-projstaff-id="${ps.id}" data-month="${m}" value="${actDays}" style="width:35px;padding:1px;border:1px solid #ddd;text-align:center;font-size:13px;" onblur="updateProjStaffDtl(${ps.id}, '${m}', 'actDays', this.value)">
-      </td>`;
+      const dtl = dtlOfStaff.find(d => d.yearMonth === m); const planDays = dtl ? (dtl.planDays || 0) : 0; const actDays = dtl ? (dtl.actDays || 0) : 0;
+      html += `<td style="border:1px solid #ddd;padding:3px;text-align:center;"><input data-field="planDays" data-projstaff-id="${ps.id}" data-month="${m}" value="${planDays}" style="width:35px;padding:1px;border:1px solid #ddd;text-align:center;font-size:13px;" onblur="updateProjStaffDtl(${ps.id}, '${m}', 'planDays', this.value)"><span style="color:#ccc;font-size:10px;">/</span><input data-field="actDays" data-projstaff-id="${ps.id}" data-month="${m}" value="${actDays}" style="width:35px;padding:1px;border:1px solid #ddd;text-align:center;font-size:13px;" onblur="updateProjStaffDtl(${ps.id}, '${m}', 'actDays', this.value)"></td>`;
     });
-    
     html += `</tr>`;
   }
-  
   html += `</table></div></div></td>`;
   subTr.innerHTML = html;
 }
 
 function getMonthRange(startDate, endDate) {
   if (!startDate || !endDate) return [];
-  const months = [];
-  const start = new Date(startDate.replace(/-/g, '/'));
-  const end = new Date(endDate.replace(/-/g, '/'));
+  const months = []; const start = new Date(startDate.replace(/-/g, '/')); const end = new Date(endDate.replace(/-/g, '/'));
   let current = new Date(start.getFullYear(), start.getMonth(), 1);
-  while (current <= end) {
-    months.push(`${current.getFullYear()}-${String(current.getMonth() + 1).padStart(2, '0')}`);
-    current.setMonth(current.getMonth() + 1);
-  }
+  while (current <= end) { months.push(`${current.getFullYear()}-${String(current.getMonth() + 1).padStart(2, '0')}`); current.setMonth(current.getMonth() + 1); }
   return months;
 }
 
 async function updateProjStaffField(id, field, value) {
-  const db = await openDB();
-  const store = db.transaction('projstaff', 'readwrite').objectStore('projstaff');
-  const data = await new Promise(resolve => { store.get(id).onsuccess = e => resolve(e.target.result); });
-  if (!data) return;
-  data[field] = field === 'totalManday' ? (parseFloat(value) || 0) : value;
-  store.put(data);
+  const db = await openDB(); const store = db.transaction('projstaff', 'readwrite').objectStore('projstaff');
+  const data = await new Promise(resolve => store.get(id).onsuccess = e => resolve(e.target.result));
+  if (!data) return; data[field] = field === 'totalManday' ? (parseFloat(value) || 0) : value; store.put(data);
 }
-
 async function updateProjStaffDtl(projstaffId, yearMonth, field, value) {
-  const db = await openDB();
-  const store = db.transaction('projstaffdtl', 'readwrite').objectStore('projstaffdtl');
-  const all = await new Promise(resolve => { store.getAll().onsuccess = e => resolve(e.target.result || []); });
+  const db = await openDB(); const store = db.transaction('projstaffdtl', 'readwrite').objectStore('projstaffdtl');
+  const all = await new Promise(resolve => store.getAll().onsuccess = e => resolve(e.target.result || []));
   let dtl = all.find(d => d.projstaffId === projstaffId && d.yearMonth === yearMonth);
-  if (!dtl) {
-    dtl = { projstaffId: projstaffId, yearMonth: yearMonth, planDays: 0, actDays: 0, remark: '' };
-  }
-  dtl[field] = parseFloat(value) || 0;
-  store.put(dtl);
+  if (!dtl) { dtl = { projstaffId, yearMonth, planDays: 0, actDays: 0, remark: '' }; }
+  dtl[field] = parseFloat(value) || 0; store.put(dtl);
 }
 
-async function removeProjStaff(id, projectCode) {
-  if (!confirm('确定移除该人员？')) return;
-  const db = await openDB();
-  const tx = db.transaction(['projstaff', 'projstaffdtl'], 'readwrite');
-  tx.objectStore('projstaff').delete(id);
-  const dtlList = await new Promise(resolve => { tx.objectStore('projstaffdtl').getAll().onsuccess = e => resolve(e.target.result || []); });
-  dtlList.filter(d => d.projstaffId === id).forEach(d => tx.objectStore('projstaffdtl').delete(d.id));
-  tx.oncomplete = () => loadProjListTable();
-}
-
-// ========== 添加任务弹窗 ==========
-async function openProjTaskModal(projectId) {
-  closeProjTaskModal();
-  const db = await openDB();
-  const project = await new Promise(resolve => { db.transaction('projList').objectStore('projList').get(projectId).onsuccess = e => resolve(e.target.result); });
-  const taskList = await new Promise(resolve => { db.transaction('projtask').objectStore('projtask').getAll().onsuccess = e => resolve(e.target.result || []); });
-  const assignedTasks = await new Promise(resolve => { db.transaction('projtaskdtl').objectStore('projtaskdtl').getAll().onsuccess = e => resolve(e.target.result || []); });
-  const assignedTaskIds = assignedTasks.filter(t => t.projectCode === project.projectCode).map(t => t.taskId);
-
-  const overlay = document.createElement('div');
-  overlay.id = 'projtask-modal-overlay';
-  overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;display:flex;align-items:center;justify-content:center;';
-  
-  let html = `
-    <div style="background:#fff;border-radius:8px;padding:20px;width:500px;max-height:80vh;overflow-y:auto;">
-      <h3 style="margin:0 0 12px;font-size:15px;">添加任务 - ${project.projectName || project.projectCode}</h3>
-      <div style="font-size:12px;color:#666;margin-bottom:10px;">勾选要添加到项目的任务：</div>
-      <div style="max-height:300px;overflow-y:auto;border:1px solid #ddd;padding:8px;">
-  `;
-  
-  if (taskList.length === 0) {
-    html += '<div style="color:#bbb;text-align:center;padding:12px;">暂无任务数据</div>';
-  } else {
-    taskList.forEach(t => {
-      const checked = assignedTaskIds.includes(t.id) ? 'checked' : '';
-      const disabled = assignedTaskIds.includes(t.id) ? 'disabled' : '';
-      const monthlyTag = t.isMonthly ? ' <span style="color:#ff9800;font-size:11px;">[月度]</span>' : '';
-      html += `
-        <label style="display:block;padding:4px 0;cursor:pointer;">
-          <input type="checkbox" class="projtask-checkbox" value="${t.id}" data-monthly="${t.isMonthly}" ${checked} ${disabled} style="margin-right:6px;">
-          <span style="font-size:13px;">${t.name} (${t.code})${monthlyTag}</span>
-        </label>
-      `;
-    });
-  }
-  
-  html += `
-      </div>
-      <div style="text-align:right;margin-top:16px;display:flex;gap:8px;justify-content:flex-end;">
-        <button onclick="closeProjTaskModal()" style="padding:4px 14px;border:1px solid #ddd;background:#fff;cursor:pointer;">取消</button>
-        <button onclick="saveProjTask(${project.id}, '${project.projectCode}')" style="padding:4px 14px;border:none;background:#52c41a;color:#fff;cursor:pointer;">保存</button>
-      </div>
-    </div>
-  `;
-  overlay.innerHTML = html;
-  document.body.appendChild(overlay);
-}
-
-function closeProjTaskModal() { const m = document.getElementById('projtask-modal-overlay'); if (m) m.remove(); }
-
-async function saveProjTask(projectId, projectCode) {
-  const checkboxes = document.querySelectorAll('.projtask-checkbox:checked:not([disabled])');
-  if (checkboxes.length === 0) { alert('请至少选择一个任务'); return; }
-  
-  const db = await openDB();
-  const project = await new Promise(resolve => { db.transaction('projList').objectStore('projList').get(projectId).onsuccess = e => resolve(e.target.result); });
-  const actStart = project.act_start_date || project.start_date || '';
-  const actEnd = project.act_end_date || project.end_date || '';
-  const months = getMonthRange(actStart, actEnd);
-  
-  const tx = db.transaction('projtaskdtl', 'readwrite');
-  const store = tx.objectStore('projtaskdtl');
-  
-  for (const cb of checkboxes) {
-    const taskId = parseInt(cb.value);
-    const isMonthly = cb.dataset.monthly === '1';
-    if (isMonthly && months.length > 0) {
-      months.forEach(m => {
-        store.add({ projectCode: projectCode, taskId: taskId, taskMonth: m, state: '未开始', remark: '' });
-      });
-    } else {
-      store.add({ projectCode: projectCode, taskId: taskId, taskMonth: '', state: '未开始', remark: '' });
-    }
-  }
-  tx.oncomplete = () => {
-    closeProjTaskModal();
-    loadProjListTable();
-  };
-}
-
-// ========== 加载任务子表格（纯展示checkbox，无操作列） ==========
+// ========== 任务子表格 ==========
 async function loadProjTaskSubTable(projectId, projectCode, subTr) {
   const db = await openDB();
-  const taskDtlList = await new Promise(resolve => { db.transaction('projtaskdtl').objectStore('projtaskdtl').getAll().onsuccess = e => resolve(e.target.result || []); });
+  const taskDtlList = await new Promise(resolve => db.transaction('projtaskdtl').objectStore('projtaskdtl').getAll().onsuccess = e => resolve(e.target.result || []));
   const dtlOfProject = taskDtlList.filter(t => t.projectCode === projectCode);
-  
-  if (dtlOfProject.length === 0) {
-    subTr.innerHTML = '<td colspan="11" style="padding:12px 0 12px 40px;border:none;color:#bbb;font-size:12px;">暂无任务</td>';
-    return;
-  }
-  
-  const taskMap = {};
-  const taskList = await new Promise(resolve => { db.transaction('projtask').objectStore('projtask').getAll().onsuccess = e => resolve(e.target.result || []); });
-  taskList.forEach(t => taskMap[t.id] = { name: t.name, code: t.code, isMonthly: t.isMonthly });
-  
-  const project = await new Promise(resolve => { db.transaction('projList').objectStore('projList').get(projectId).onsuccess = e => resolve(e.target.result); });
-  const actStart = project.act_start_date || project.start_date || '';
-  const actEnd = project.act_end_date || project.end_date || '';
-  const months = getMonthRange(actStart, actEnd);
-  
+  if (dtlOfProject.length === 0) { subTr.innerHTML = '<td colspan="11" style="padding:12px 0 12px 40px;border:none;color:#bbb;font-size:12px;">暂无任务</td>'; return; }
+  const taskMap = {}; (await new Promise(resolve => db.transaction('projtask').objectStore('projtask').getAll().onsuccess = e => resolve(e.target.result || []))).forEach(t => taskMap[t.id] = { name: t.name, code: t.code, isMonthly: t.isMonthly });
+  const project = await new Promise(resolve => db.transaction('projList').objectStore('projList').get(projectId).onsuccess = e => resolve(e.target.result));
+  const months = getMonthRange(project.act_start_date || project.start_date || '', project.act_end_date || project.end_date || '');
   const nonMonthly = dtlOfProject.filter(d => !taskMap[d.taskId]?.isMonthly);
   const monthly = dtlOfProject.filter(d => taskMap[d.taskId]?.isMonthly);
-  
-  const monthlyByTask = {};
-  monthly.forEach(d => {
-    if (!monthlyByTask[d.taskId]) monthlyByTask[d.taskId] = [];
-    monthlyByTask[d.taskId].push(d);
-  });
-  
-  let html = `<td colspan="11" style="padding:0;border:none;background:#fafafa;">
-    <div style="margin-left:40px;margin-right:10px;padding:8px 0;">
-      <div style="font-size:12px;color:#666;margin-bottom:6px;font-weight:500;">📋 项目任务安排</div>
-      <div style="display:inline-block;">
-      <table style="border-collapse:collapse;font-size:12px;text-align:center;width:auto;">
-        <thead>
-          <tr style="background:#f0f0f0;">
-  `;
-  
-  nonMonthly.forEach(d => {
-    const task = taskMap[d.taskId] || {};
-    html += `<th rowspan="2" style="border:1px solid #ddd;padding:8px;min-width:80px;vertical-align:middle;">${task.name} <span style="font-size:10px;color:#999;">${task.code}</span></th>`;
-  });
-  Object.keys(monthlyByTask).forEach(taskId => {
-    const task = taskMap[taskId] || {};
-    html += `<th colspan="${months.length}" style="border:1px solid #ddd;padding:6px;background:#fff7e6;">${task.name} <span style="font-size:10px;color:#999;">${task.code}</span></th>`;
-  });
-  
+  const monthlyByTask = {}; monthly.forEach(d => { if (!monthlyByTask[d.taskId]) monthlyByTask[d.taskId] = []; monthlyByTask[d.taskId].push(d); });
+  let html = `<td colspan="11" style="padding:0;border:none;background:#fafafa;"><div style="margin-left:40px;margin-right:10px;padding:8px 0;"><div style="font-size:12px;color:#666;margin-bottom:6px;font-weight:500;">📋 项目任务安排</div><div style="display:inline-block;"><table style="border-collapse:collapse;font-size:12px;text-align:center;width:auto;"><thead><tr style="background:#f0f0f0;">`;
+  nonMonthly.forEach(d => { const task = taskMap[d.taskId] || {}; html += `<th rowspan="2" style="border:1px solid #ddd;padding:8px;min-width:80px;vertical-align:middle;">${task.name} <span style="font-size:10px;color:#999;">${task.code}</span></th>`; });
+  Object.keys(monthlyByTask).forEach(taskId => { const task = taskMap[taskId] || {}; html += `<th colspan="${months.length}" style="border:1px solid #ddd;padding:6px;background:#fff7e6;">${task.name} <span style="font-size:10px;color:#999;">${task.code}</span></th>`; });
   html += `</tr><tr style="background:#fafafa;">`;
-  months.forEach(m => {
-    html += `<th style="border:1px solid #ddd;padding:6px 10px;font-size:11px;">${m}</th>`;
-  });
-  
+  months.forEach(m => { html += `<th style="border:1px solid #ddd;padding:6px 10px;font-size:11px;">${m}</th>`; });
   html += `</tr></thead><tbody><tr>`;
-  
-  nonMonthly.forEach(d => {
-    const checked = d.state === '已完成' ? 'checked' : '';
-    html += `<td style="border:1px solid #ddd;padding:8px;">
-      <input type="checkbox" data-id="${d.id}" ${checked} onchange="updateProjTaskDtlState(${d.id}, this.checked)" style="cursor:pointer;transform:scale(1.1);">
-    </td>`;
-  });
+  nonMonthly.forEach(d => { const checked = d.state === '已完成' ? 'checked' : ''; html += `<td style="border:1px solid #ddd;padding:8px;"><input type="checkbox" data-id="${d.id}" ${checked} onchange="updateProjTaskDtlState(${d.id}, this.checked)" style="cursor:pointer;transform:scale(1.1);"></td>`; });
   Object.keys(monthlyByTask).forEach(taskId => {
     const dtlList = monthlyByTask[taskId].sort((a, b) => (a.taskMonth || '').localeCompare(b.taskMonth || ''));
-    months.forEach(m => {
-      const dtl = dtlList.find(d => d.taskMonth === m);
-      if (dtl) {
-        const checked = dtl.state === '已完成' ? 'checked' : '';
-        html += `<td style="border:1px solid #ddd;padding:8px;background:#fffdf7;">
-          <input type="checkbox" data-id="${dtl.id}" ${checked} onchange="updateProjTaskDtlState(${dtl.id}, this.checked)" style="cursor:pointer;transform:scale(1.1);">
-        </td>`;
-      } else {
-        html += `<td style="border:1px solid #ddd;padding:8px;color:#eee;">-</td>`;
-      }
-    });
+    months.forEach(m => { const dtl = dtlList.find(d => d.taskMonth === m); if (dtl) { const checked = dtl.state === '已完成' ? 'checked' : ''; html += `<td style="border:1px solid #ddd;padding:8px;background:#fffdf7;"><input type="checkbox" data-id="${dtl.id}" ${checked} onchange="updateProjTaskDtlState(${dtl.id}, this.checked)" style="cursor:pointer;transform:scale(1.1);"></td>`; } else { html += `<td style="border:1px solid #ddd;padding:8px;color:#eee;">-</td>`; } });
   });
-  
   html += `</tr></tbody></table></div></div></td>`;
   subTr.innerHTML = html;
 }
 
 async function updateProjTaskDtlState(id, checked) {
-  const db = await openDB();
-  const store = db.transaction('projtaskdtl', 'readwrite').objectStore('projtaskdtl');
-  const data = await new Promise(resolve => { store.get(id).onsuccess = e => resolve(e.target.result); });
-  if (!data) return;
-  data.state = checked ? '已完成' : '未开始';
-  store.put(data);
-}
-
-async function removeProjTaskDtl(taskId, projectCode) {
-  if (!confirm('确定移除该任务？')) return;
-  const db = await openDB();
-  const store = db.transaction('projtaskdtl', 'readwrite').objectStore('projtaskdtl');
-  const all = await new Promise(resolve => { store.getAll().onsuccess = e => resolve(e.target.result || []); });
-  all.filter(d => d.taskId == taskId && d.projectCode === projectCode).forEach(d => store.delete(d.id));
-  setTimeout(() => loadProjListTable(), 300);
+  const db = await openDB(); const store = db.transaction('projtaskdtl', 'readwrite').objectStore('projtaskdtl');
+  const data = await new Promise(resolve => store.get(id).onsuccess = e => resolve(e.target.result));
+  if (!data) return; data.state = checked ? '已完成' : '未开始'; store.put(data);
 }
 
 async function toggleProjTaskSubTable(projectId, projectCode) {
+  if (_expandedProjectId === projectId) { removeSubRowsByProjectId(projectId); _expandedProjectId = null; return; }
+  if (_expandedProjectId !== null) removeSubRowsByProjectId(_expandedProjectId);
   const tr = document.querySelector(`#projlist-tbody tr[data-id="${projectId}"]`);
   if (!tr) return;
-  const nextTr = tr.nextElementSibling;
-  if (nextTr && nextTr.classList.contains('projtask-sub-row')) {
-    nextTr.remove();
-    return;
-  }
-  let insertAfter = tr;
-  if (nextTr && nextTr.classList.contains('projstaff-sub-row')) {
-    insertAfter = nextTr;
-  }
-  const subTr = document.createElement('tr');
-  subTr.className = 'projtask-sub-row';
+  let insertAfter = tr; const nextTr = tr.nextElementSibling;
+  if (nextTr && nextTr.classList.contains('projstaff-sub-row')) insertAfter = nextTr;
+  const subTr = document.createElement('tr'); subTr.className = 'projtask-sub-row';
   subTr.innerHTML = '<td colspan="11" style="padding:0;border:none;"><div style="text-align:center;color:#bbb;padding:12px;">加载中...</div></td>';
-  insertAfter.after(subTr);
-  await loadProjTaskSubTable(projectId, projectCode, subTr);
+  insertAfter.after(subTr); await loadProjTaskSubTable(projectId, projectCode, subTr);
+  _expandedProjectId = projectId;
 }
