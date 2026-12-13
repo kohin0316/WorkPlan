@@ -12,6 +12,9 @@
     <button onclick="showPage('calendar')" class="nav-btn">
       <img src="image/calendar.png" width="16px" />日历
     </button>
+    <button onclick="showPage('projinfo')" class="nav-btn">
+  <img src="image/projinfo.png" width="16px" />每月项目管理
+</button>
     <button onclick="showPage('setting')" class="nav-btn">
       <img src="image/setting.png" width="16px" />设置
     </button>
@@ -77,7 +80,7 @@
 
 <script>
   const v = Date.now();
-  ['css/calendar.css','css/search.css','css/setting.css'].forEach(href => {
+  ['css/calendar.css','css/search.css','css/setting.css','css/projinfo.css'].forEach(href => {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = href + '?v=' + v;
@@ -88,6 +91,7 @@
 <script src="js/calendar.js"></script> 
 <script src="js/app.js"></script>
 <script src="js/setting.js"></script>
+<script src="js/projInfo.js"></script>
 
 <!-- 日程编辑弹窗 -->
 <div id="schedule-modal" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.4); z-index:999; align-items:center; justify-content:center;">
@@ -128,5 +132,6 @@
     </div>
   </div>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.26.0/dist/index.js"></script>
 </body>
 </html>

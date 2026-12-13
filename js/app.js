@@ -7,18 +7,18 @@ async function init() {
 
 // ========== 页面路由 ==========
 function showPage(name) {
-  document.querySelectorAll('.page').forEach(p => {
+document.querySelectorAll('.page').forEach(p => {
     p.style.display = 'none';
-    // 清除可能残留的内联布局样式
     p.style.flexDirection = '';
     p.style.height = '';
   });
   
-  const target = document.getElementById('page-' + name);
   if (name === 'calendar') {
-    target.style.display = 'flex';  // 日历页用 block，不用 flex 
+    document.getElementById('page-calendar').style.display = 'flex';
+  } else if (name === 'projinfo') {
+    showProjInfoPage();  // showProjInfoPage 内部已经处理显示
   } else {
-    target.style.display = 'block';
+    document.getElementById('page-' + name).style.display = 'block';
   }
 }
 

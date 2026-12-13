@@ -1,6 +1,6 @@
 // ========== IndexedDB 封装 ==========
 const DB_NAME = 'ScheduleDB';
-const DB_VERSION = 4;
+const DB_VERSION = 9;
 let db = null;
 
 function openDB() {
@@ -17,6 +17,65 @@ function openDB() {
       }
       if (!database.objectStoreNames.contains('holidays')) {
         database.createObjectStore('holidays', { keyPath: 'date' });
+      }
+      // staff 表：code = name的拼音（全拼），由应用层生成后存入
+      if (!database.objectStoreNames.contains('staff')) {
+        database.createObjectStore('staff', { keyPath: 'code' });
+        // code: 拼音全拼（如 zhangsan），由 name 自动生成后存入
+        // name: 姓名
+      }
+
+      // projtask 表：id 自增，code = name 发音首字母
+      if (!database.objectStoreNames.contains('projtask')) {
+        database.createObjectStore('projtask', { keyPath: 'id', autoIncrement: true });
+        // id: 自增主键
+        // code: name发音首字母（如 XM → 项目）
+        // name: 任务名称
+        // isMonthly: 是否月度任务（0/1）
+      }
+      if (!database.objectStoreNames.contains('projList')) {
+        const store = database.createObjectStore('projList', { keyPath: 'id', autoIncrement: true });
+        store.createIndex('projectCode', 'projectCode', { unique: true });
+        store.createIndex('state', 'state', { unique: false });
+      }
+      if (!database.objectStoreNames.contains('monthlyworkdays')) {
+        const store = database.createObjectStore('monthlyworkdays', { keyPath: 'id', autoIncrement: true });
+        // id: 自增主键
+        // yearMonth: 月份（如 '2024-01'）
+        // workDays: 实际工作天数（如 22）
+        // remark: 备注
+      }
+
+      // 2. projstaff — 项目参与人员及总工数
+      if (!database.objectStoreNames.contains('projstaff')) {
+        const store = database.createObjectStore('projstaff', { keyPath: 'id', autoIncrement: true });
+        // id: 自增主键
+        // projectCode: 项目编码（关联 projList.projectCode）
+        // staffCode: 人员编码（关联 staff.code）
+        // totalManday: 分配到该人员的总工数
+        // remark: 备注
+      }
+
+      // 3. projstaffdtl — 项目-人员-每月工数计划/实际
+      if (!database.objectStoreNames.contains('projstaffdtl')) {
+        const store = database.createObjectStore('projstaffdtl', { keyPath: 'id', autoIncrement: true });
+        // id: 自增主键
+        // projstaffId: 关联 projstaff.id
+        // yearMonth: 月份（如 '2024-01'）
+        // planDays: 计划天数
+        // actDays: 实际天数
+        // remark: 备注
+      }
+
+      // 4. projtaskdtl — 项目任务安排（月度任务展开）
+      if (!database.objectStoreNames.contains('projtaskdtl')) {
+        const store = database.createObjectStore('projtaskdtl', { keyPath: 'id', autoIncrement: true });
+        // id: 自增主键
+        // projectCode: 项目编码（关联 projList.projectCode）
+        // taskId: 任务ID（关联 projtask.id）
+        // taskMonth: 月份标记（如 '2024-01'），isMonthly=1 的任务按实际起止月份逐月展开，每月一条
+        // state: 状态（未开始/进行中/已完成/已取消）
+        // remark: 备注
       }
     };
     req.onsuccess = e => { db = e.target.result; resolve(db); };
