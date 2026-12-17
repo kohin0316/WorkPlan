@@ -230,7 +230,7 @@ async function saveProjModalStaff(projectCode) {
 
 async function saveProjModalTask(projectCode, actStart, actEnd) {
   const cbs = document.querySelectorAll('.modal-task-cb'); if (cbs.length === 0) return;
-  const db = await openDB(); const months = getMonthRange(actStart, actEnd);
+  const db = await openDB(); const months = getMonthRangeProj(actStart, actEnd);
   const assignedTasks = await new Promise(r => db.transaction('projtaskdtl').objectStore('projtaskdtl').getAll().onsuccess = e => r(e.target.result || []));
   const assignedOfProject = assignedTasks.filter(t => t.projectCode === projectCode);
   const tx = db.transaction('projtaskdtl', 'readwrite'); const store = tx.objectStore('projtaskdtl');
@@ -259,7 +259,7 @@ async function loadProjStaffSubTable(projectId, projectCode, subTr) {
   const staffOfProject = projStaffList.filter(s => s.projectCode === projectCode);
   if (staffOfProject.length === 0) { subTr.innerHTML = '<td colspan="11" style="padding:12px 0 12px 40px;border:none;color:#bbb;font-size:12px;">暂无人员</td>'; return; }
   const project = await new Promise(r => db.transaction('projList').objectStore('projList').get(projectId).onsuccess = e => r(e.target.result));
-  const months = getMonthRange(project.act_start_date || project.start_date || '', project.act_end_date || project.end_date || '');
+  const months = getMonthRangeProj(project.act_start_date || project.start_date || '', project.act_end_date || project.end_date || '');
   const staffMap = {}; (await new Promise(r => db.transaction('staff').objectStore('staff').getAll().onsuccess = e => r(e.target.result || []))).forEach(s => staffMap[s.code] = s.name);
   const staffDtlList = await new Promise(r => db.transaction('projstaffdtl').objectStore('projstaffdtl').getAll().onsuccess = e => r(e.target.result || []));
 
@@ -338,7 +338,7 @@ function recalcStaffSummary(projectId, totalManday, totalActManday) {
     }
   }
 }
-function getMonthRange(startDate, endDate) {
+function getMonthRangeProj(startDate, endDate) {
   if (!startDate || !endDate) return [];
   const months = []; const start = new Date(startDate.replace(/-/g, '/')); const end = new Date(endDate.replace(/-/g, '/'));
   let current = new Date(start.getFullYear(), start.getMonth(), 1);
@@ -367,7 +367,7 @@ async function loadProjTaskSubTable(projectId, projectCode, subTr) {
   if (dtlOfProject.length === 0) { subTr.innerHTML = '<td colspan="11" style="padding:12px 0 12px 40px;border:none;color:#bbb;font-size:12px;">暂无任务</td>'; return; }
   const taskMap = {}; (await new Promise(r => db.transaction('projtask').objectStore('projtask').getAll().onsuccess = e => r(e.target.result || []))).forEach(t => taskMap[t.id] = { name: t.name, code: t.code, isMonthly: t.isMonthly });
   const project = await new Promise(r => db.transaction('projList').objectStore('projList').get(projectId).onsuccess = e => r(e.target.result));
-  const months = getMonthRange(project.act_start_date || project.start_date || '', project.act_end_date || project.end_date || '');
+  const months = getMonthRangeProj(project.act_start_date || project.start_date || '', project.act_end_date || project.end_date || '');
   const nonMonthly = dtlOfProject.filter(d => !taskMap[d.taskId]?.isMonthly);
   const monthly = dtlOfProject.filter(d => taskMap[d.taskId]?.isMonthly);
   const monthlyByTask = {}; monthly.forEach(d => { if (!monthlyByTask[d.taskId]) monthlyByTask[d.taskId] = []; monthlyByTask[d.taskId].push(d); });
